@@ -1,0 +1,268 @@
+'use strict';
+/* Biela dolina: konštanty, generovanie terénu, stav hry a ukladanie. */
+
+const W = 44, H = 30, N = W * H;
+const BASE = { x: 22, y: 27 };            // stred dediny (dlaždica)
+const BASE_PT = { x: 22.5, y: 25.7 };     // miesto, kde sa hostia zhromažďujú
+const SEASON_DAYS = 105;                  // 1. dec. až 15. mar.
+const NIGHT_CLOSE = 1200, NIGHT_END = 1260;                // večerné lyžovanie: lanovky do 20:00, deň sa končí o 21:00
+const DAY_START = 480, LIFT_CLOSE = 960, DAY_END = 1035;   // minúty od polnoci
+const EPS = 0.006;                        // o koľko smie zjazdovka stúpať
+const MIN_SNOW = 15;                      // cm snehu, pri ktorých sa dá lyžovať
+const INF = 9999;
+const TILE_M = 125;                       // dĺžka dlaždice v metroch
+const SAVE_KEY = 'biela-dolina-save-v1';
+/* Ekonomika na jednom mieste, aby sa dala ladiť. */
+const ECON = {
+  admin: 200,          // ľudia a správa strediska, € denne
+  pisteUpkeep: 10,     // úprava a hliadka, € denne za diel zjazdovky
+  goodsShare: 0.5,     // suroviny: podiel z tržby za občerstvenie
+  rentalFee: 12,       // € za požičanie výstroja
+  rentalCap: 70,       // koľko ľudí denne obslúži jedna požičovňa
+  hotelBeds: 45,
+  hungerMinutes: 300,  // za koľko minút hosť vyhladne
+  hotelRate: 55,       // € za hosťa a noc
+  parkBase: 70,        // miest pri dedine
+  parkAdd: 50,         // miest na jedno parkovisko
+  lightNight: 15,      // € za večer prevádzky jedného stožiara
+  nightLift: 0.25,     // príplatok k dennej prevádzke lanovky, ktorá jazdí aj večer
+  nightTicket: 0.7,    // večerný lístok ako podiel ceny denného skipasu
+  nightVis: 0.45,      // večerní hostia ako podiel denných pri dobre osvetlenom stredisku
+  cannonNight: 35,     // € za noc prevádzky dela
+  loanRate: 0.002,     // úrok denne
+  loanBase: 30000,     // toľko banka požičia vždy
+  loanShare: 0.4,      // plus podiel z hodnoty lanoviek a budov
+  loanCap: 300000,
+  overdraftRate: 0.003,
+  summerDays: 4,       // letná údržba = toľkoto dní stálych nákladov
+  debtLimit: 30000,    // pod týmto mínusom banka stráca trpezlivosť
+  debtGrace: 5,        // a po toľkýchto dňoch stredisko zavrie
+  marketingBoost: 0.25,
+  marketingDays: 7,
+  schoolFee: 20,       // € za lekciu v lyžiarskej škole
+  schoolCap: 40,       // žiakov denne na jednu školu
+  schoolShare: 0.6,    // aká časť začiatočníkov si lekciu kúpi
+  /* Údržba lanoviek: násobok prevádzky, násobok rizika poruchy a dĺžky opravy. */
+  maint: [
+    { n: 'Úsporná', cost: 0.75, risk: 3, fix: 1.5, d: 'Prevádzka lanoviek je o štvrtinu lacnejšia, poruchy sú trikrát častejšie a opravy trvajú dlhšie.' },
+    { n: 'Bežná', cost: 1, risk: 1, fix: 1, d: 'Bežná prevádzka. Každá lanovka sa pokazí zhruba raz za tri týždne.' },
+    { n: 'Dôkladná', cost: 1.2, risk: 0.25, fix: 0.6, d: 'Prevádzka je o pätinu drahšia, poruchy sú zriedkavé a opravy rýchle.' }
+  ]
+};
+const BASE_REACH = 8, NODE_REACH = 4.5;   // ako ďaleko hostia dôjdu pešo od dediny a od stanice
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const idx = (x, y) => y * W + x;
+const inMap = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+const fmt = n => Math.round(n).toLocaleString('sk-SK') + ' €';
+
+const LIFT_TYPES = {
+  vlek: {
+    name: 'Vlek', base: 4000, perTile: 600, maxLen: 9, speed: 0.36, group: 1, interval: 0.45,
+    upkeep: 130, comfort: -0.3, score: 2, risk: 0.06, repair: 500, color: '#f4c430',
+    desc: 'Lacný a krátky. Odvezie asi 130 ľudí za hodinu, hostia ho veľmi neľúbia.'
+  },
+  sedacka: {
+    name: 'Sedačka', base: 26000, perTile: 2200, maxLen: 17, speed: 0.6, group: 4, interval: 0.8,
+    upkeep: 900, comfort: 0.2, score: 5, risk: 0.05, repair: 1500, color: '#f0702c',
+    desc: 'Hodí sa na stredne dlhé svahy. Odvezie 300 ľudí za hodinu.'
+  },
+  kabinka: {
+    name: 'Kabínka', base: 80000, perTile: 5000, maxLen: 30, speed: 0.95, group: 8, interval: 0.75,
+    upkeep: 6500, comfort: 0.8, score: 8, risk: 0.04, repair: 4000, color: '#14a9ba',
+    desc: 'Rýchla a pohodlná, dosiahne až na vrchol. Odvezie 640 ľudí za hodinu.'
+  }
+};
+
+const BUILDINGS = {
+  bufet: {
+    name: 'Bufet', cost: 6000, upkeep: 150, cap: 12, eatTime: 15, price: 7, sat: 2, energy: 0.15, full: 0.15,
+    desc: 'Rýchle občerstvenie pre 12 ľudí naraz. Postav ho blízko stanice lanovky, ďaleko zaň hostia nepôjdu.'
+  },
+  koliba: {
+    name: 'Koliba', cost: 24000, upkeep: 450, cap: 30, eatTime: 25, price: 16, sat: 5, energy: 0.25, full: 0.4,
+    desc: 'Reštaurácia pre 30 ľudí. Hostia tu minú viac a odchádzajú spokojnejší.'
+  },
+  pozicovna: {
+    name: 'Požičovňa', cost: 10000, upkeep: 150, near: 7,
+    desc: 'Tretina hostí si potrebuje požičať výstroj. Bez požičovne časť z nich nepríde. Musí stáť pri dedine.'
+  },
+  parkovisko: {
+    name: 'Parkovisko', cost: 15000, upkeep: 80, near: 9,
+    desc: 'Pridá miesto pre ďalších ' + ECON.parkAdd + ' denných hostí. Musí stáť pri dedine.'
+  },
+  hotel: {
+    name: 'Hotel', cost: 110000, upkeep: 1500, near: 9,
+    desc: ECON.hotelBeds + ' lôžok. Ubytovaní hostia platia za noc (bežne ' + ECON.hotelRate + ' €) a prídu lyžovať aj za horšieho počasia. Musí stáť pri dedine.'
+  },
+  delo: {
+    name: 'Snežné delo', cost: 3500, upkeep: 0, radius: 2.6,
+    desc: 'Vetva zasnežovania s vrtuľovými delami. Sneží v noci od −2 °C, čím väčší mráz, tým viac snehu. Každá noc prevádzky stojí ' + ECON.cannonNight + ' €.'
+  },
+  svetlo: {
+    name: 'Osvetlenie', cost: 3000, upkeep: 0, radius: 3.2,
+    desc: 'Rad stožiarov s reflektormi osvetlí zjazdovky vo svojom okolí. Keď je osvetlená celá trasa od lanovky až dolu, lyžuje sa aj večer do 20:00. Každý večer prevádzky stojí ' + ECON.lightNight + ' €.'
+  },
+  ratrak: {
+    name: 'Ratraky', cost: 16000, upkeep: 350,
+    desc: 'Garáž so snežným pásovým vozidlom. Upraví každú noc ďalších 50 dielov zjazdoviek. Upravený svah hostí viac baví.'
+  },
+  skola: {
+    name: 'Lyžiarska škola', cost: 18000, upkeep: 300, near: 9,
+    desc: 'Väčšina začiatočníkov si kúpi lekciu (bežne za ' + ECON.schoolFee + ' €) a odchádza spokojnejšia. Škola zvládne ' + ECON.schoolCap + ' žiakov denne a priláka viac rodín. Musí stáť pri dedine.'
+  }
+};
+
+const WEATHER = {
+  sun: { n: 'Slnečno', vis: 1.2 },
+  cloud: { n: 'Zamračené', vis: 1 },
+  snow: { n: 'Sneží', vis: 0.85 },
+  blizzard: { n: 'Fujavica', vis: 0.45 },
+  fog: { n: 'Hmla', vis: 0.65 },
+  rain: { n: 'Dážď', vis: 0.4 }
+};
+
+/* ---------- Šum a terén ---------- */
+
+let seed = 7;
+const elev = new Float32Array(N);     // 0 (údolie) až 1 (vrchol)
+const terr = new Uint8Array(N);       // 0 lúka, 1 les, 2 skaly
+const diff = new Uint8Array(N);       // 0 modrá, 1 červená, 2 čierna
+const slopeP = new Float32Array(N);   // pozdĺžny sklon dielu v percentách
+const ELEV_M = 1250;                  // prevýšenie mapy v metroch
+const tileObj = new Array(N).fill(null);
+
+function hash2(ix, iy, sd) {
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(sd, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, sd) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, sd), b = hash2(ix + 1, iy, sd), c = hash2(ix, iy + 1, sd), d = hash2(ix + 1, iy + 1, sd);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+function fbm(x, y, sd) {
+  return 0.6 * vnoise(x, y, sd) + 0.3 * vnoise(x * 2.1, y * 2.1, sd + 7) + 0.1 * vnoise(x * 4.3, y * 4.3, sd + 13);
+}
+
+/* Výška v ľubovoľnom bode mapy (súradnice v dlaždiciach). Hore je vrchol, dole údolie. */
+function elevAt(x, y) {
+  const t = clamp((H - 3.2 - y) / (H - 3.2), 0, 1);
+  if (t <= 0) return 0;
+  const cx = (x - W * 0.5) / (W * 0.5);
+  const ridge = 0.72 + 0.28 * fbm(x * 0.085, y * 0.085, seed);
+  const side = 1 - 0.26 * cx * cx;
+  const bumps = (fbm(x * 0.13 + 9, y * 0.13, seed + 31) - 0.5) * 0.075 * Math.min(1, t * 4);
+  return Math.max(0, Math.pow(t, 1.45) * ridge * side + bumps);
+}
+
+function groundAt(x, y, e) {
+  if (y > H - 4.3) return 0;
+  const r = fbm(x * 0.16, y * 0.16, seed + 91);
+  if (e > 0.74 || (e > 0.5 && r > 0.66)) return 2;
+  const f = fbm(x * 0.21 + 40, y * 0.21, seed + 53);
+  if (e < 0.7 && f > 0.45) return 1;
+  return 0;
+}
+
+function genWorld(sd) {
+  seed = sd;
+  const grad = new Float32Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = idx(x, y), cx = x + 0.5, cy = y + 0.5;
+    elev[i] = elevAt(cx, cy);
+    terr[i] = groundAt(cx, cy, elev[i]);
+    grad[i] = Math.hypot(elevAt(cx + 1, cy) - elevAt(cx - 1, cy), elevAt(cx, cy + 1) - elevAt(cx, cy - 1)) / 2;
+  }
+  /* Náročnosť podľa skutočnej stupnice: modrá do 25 %, červená do 40 %, čierna nad 40 %. */
+  for (let i = 0; i < N; i++) {
+    slopeP[i] = grad[i] * ELEV_M / TILE_M * 100;
+    diff[i] = slopeP[i] < 25 ? 0 : slopeP[i] < 40 ? 1 : 2;
+  }
+}
+
+/* Miestne názvy, podľa ktorých sa pomenúvajú nové lanovky. */
+const PLACES = ['Lúčky', 'Javorina', 'Priehyba', 'Grúň', 'Biela skala', 'Žľab', 'Zadná hoľa', 'Jelenia lúka', 'Kosodrevina', 'Predný úplaz', 'Medvedia', 'Kamenné', 'Smrekovec', 'Vyšná poľana', 'Sedlo', 'Rázsocha'];
+
+const elevM = i => Math.round(820 + elev[i] * ELEV_M);
+
+/* ---------- Kalendár a počasie ---------- */
+
+const DOW = ['So', 'Ne', 'Po', 'Ut', 'St', 'Št', 'Pi'];   // sezóna sa otvára v sobotu
+function dateStr(day) {
+  const ML = [31, 31, 28, 31], MN = ['dec.', 'jan.', 'feb.', 'mar.'];
+  let d = day, m = 0;
+  while (m < 3 && d >= ML[m]) { d -= ML[m]; m++; }
+  return DOW[day % 7] + ' ' + (d + 1) + '. ' + MN[m];
+}
+function dayFactor(day) {
+  const dow = day % 7;
+  let f = dow <= 1 ? 1.5 : dow === 6 ? 1.0 : 0.75;
+  if (day >= 23 && day <= 36) f = Math.max(f, 1.35) * 1.05;   // Vianoce a Nový rok
+  else if (day >= 76 && day <= 90) f *= 1.2;                  // jarné prázdniny
+  return f;
+}
+function genWeather(day, prev) {
+  const u = (day - 46) / 59;
+  const seasonal = -6.5 + (u < 0 ? 6 : 12) * u * u;     // mierny december, odmäk v marci
+  let temp = seasonal + (Math.random() - 0.5) * 8;
+  if (prev) temp = temp * 0.65 + prev.temp * 0.35;
+  temp = Math.round(temp);
+  let type, snowfall = 0;
+  const r = Math.random();
+  if (r < 0.34) {
+    if (temp <= 1) {
+      snowfall = Math.round(3 + Math.random() * Math.random() * 26);
+      type = snowfall > 18 ? 'blizzard' : 'snow';
+    } else type = 'rain';
+  } else if (r < 0.72) type = 'sun';
+  else if (r < 0.92) type = 'cloud';
+  else type = 'fog';
+  return { temp, type, snowfall };
+}
+
+/* ---------- Stav hry ---------- */
+
+let S = null;
+
+function isVillage(x, y) { return Math.abs(x - BASE.x) <= 2 && Math.abs(y - BASE.y) <= 1; }
+
+function rebuildTileObj() {
+  tileObj.fill(null);
+  for (let y = BASE.y - 1; y <= BASE.y + 1; y++) for (let x = BASE.x - 2; x <= BASE.x + 2; x++) tileObj[idx(x, y)] = { k: 'v' };
+  for (const b of S.buildings) tileObj[idx(b.x, b.y)] = { k: 'b', o: b };
+  for (const l of S.lifts) {
+    tileObj[idx(l.x1, l.y1)] = { k: 'l', o: l };
+    tileObj[idx(l.x2, l.y2)] = { k: 'l', o: l, top: true };
+  }
+}
+
+function blankState(sd) {
+  return {
+    v: 1, seed: sd, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
+    snow: 52, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
+    marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
+    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true
+  };
+}
+
+/* Dočasné údaje (kľúče s podčiarkovníkom) sa neukladajú. */
+function serialize() {
+  return JSON.parse(JSON.stringify(S, (k, v) => k[0] === '_' ? undefined : v));
+}
+function saveLocal() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); } catch (e) { /* úložisko nemusí byť dostupné */ }
+}
+function loadLocal() {
+  try {
+    const t = localStorage.getItem(SAVE_KEY);
+    if (!t) return null;
+    const d = JSON.parse(t);
+    return d && d.v === 1 ? d : null;
+  } catch (e) { return null; }
+}
+function clearLocal() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* nič */ } }

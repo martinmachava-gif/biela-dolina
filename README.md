@@ -1,0 +1,43 @@
+# Biela dolina
+
+Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači. Dedina pod kopcom ti zverí jeden vlek a kúsok svahu; ty z nich staviaš stredisko a staráš sa, aby sa uživilo.
+
+## Čo v hre je
+
+- **Stavba strediska:** zjazdovky kreslené po svahu, vleky, sedačky a kabínky, bufety, koliby, požičovňa, lyžiarska škola, hotel a parkoviská.
+- **Ekonomika:** cena skipasu, ceny jedla a služieb, údržba lanoviek, úver, sezónne výkyvy návštevnosti.
+- **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
+- **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
+- **Večerné lyžovanie** na osvetlených zjazdovkách.
+- **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
+- **Technika:** zariadenia majú skutočné predlohy s názvami, parametrami a opisom fungovania.
+
+## Spustenie
+
+Hra nepotrebuje inštaláciu ani zostavenie. Stačí priečinok ponúknuť cez ľubovoľný statický server a otvoriť ho v prehliadači:
+
+```bash
+python3 -m http.server 8765
+```
+
+Potom otvor `http://localhost:8765`.
+
+Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). Bez podpory WebGL sa prepne do plochého 2D zobrazenia. Rozohraná hra sa ukladá každé herné ráno do úložiska prehliadača.
+
+## Ovládanie
+
+- Myš: ťahanie posúva mapu, koliesko približuje, pravé tlačidlo otáča.
+- Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `Esc` zruší nástroj.
+- Dotyk: dva prsty na posun a priblíženie.
+
+## Štruktúra
+
+| Súbor | Obsah |
+| --- | --- |
+| `index.html`, `style.css` | stránka a vzhľad |
+| `js/world.js` | mapa, terén, počasie, definície lanoviek a budov |
+| `js/sim.js` | simulácia hostí, radov, ekonomiky a dňa |
+| `js/tech.js` | skutočné názvy a údaje o technike |
+| `js/render.js` | 2D kreslenie a podklad pre 3D |
+| `js/render3d.js` | 3D scéna |
+| `js/ui.js` | panely, karty a ovládanie |

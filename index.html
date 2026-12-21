@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biela dolina</title>
+<meta name="claude:search" content="Biela dolina je budovateľská tycoon hra v slovenčine, v ktorej hráč vedie lyžiarske stredisko. Na mape hory kreslí zjazdovky, stavia vleky, sedačky, kabínky, bufety, hotel, snežné delá a osvetlenie na večerné lyžovanie, nastavuje cenu skipasu a sleduje financie, počasie a spokojnosť hostí. Hora je vykreslená v 3D: kameru možno otáčať a priblížiť až k jednotlivým lyžiarom, kabínkam a ratrakom, vedľa je tmavomodrý ovládací panel. Ski resort tycoon, simulátor lyžiarskeho strediska, manažérska stratégia.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@500;700;800&family=Sofia+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hud">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div>
+      <h1>Biela dolina</h1>
+      <p id="h-season">Sezóna 1</p>
+    </div>
+  </div>
+  <div class="stat stat-money"><span class="lbl">Pokladňa</span><b id="h-money">0 €</b><span class="sub" id="h-delta">dnes +0 €</span></div>
+  <div class="stat"><span class="lbl" id="h-date">So 1. dec.</span><b id="h-clock">08:00</b><span class="sub" id="h-daynote">&nbsp;</span></div>
+  <div class="stat"><span class="lbl" id="h-wname">Slnečno</span><b id="h-temp">0 °C</b><span class="sub" id="h-snow">sneh 0 cm</span></div>
+  <div class="stat"><span class="lbl">Hostia na svahu</span><b id="h-vis">0</b><span class="sub" id="h-vis2">dnes 0</span></div>
+  <div class="stat"><span class="lbl">Reputácia</span><b id="h-rep">0</b><span class="pips" id="h-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+  <div class="hud-right">
+  <div class="pass">
+    <span class="lbl">Denný skipas</span>
+    <div class="stepper">
+      <button type="button" id="price-dn" aria-label="Zlacniť skipas o 1 €">−</button>
+      <b id="h-price">11 €</b>
+      <button type="button" id="price-up" aria-label="Zdražiť skipas o 1 €">+</button>
+    </div>
+  </div>
+  <div class="speed" role="group" aria-label="Rýchlosť hry" id="speed">
+    <button type="button" data-speed="0" aria-label="Pozastaviť">II</button>
+    <button type="button" data-speed="0.25" title="Pomaly, na pozeranie zblízka">¼×</button>
+    <button type="button" data-speed="1" title="Deň trvá asi 6 minút">1×</button>
+    <button type="button" data-speed="4" title="Deň trvá asi minútu a pol">4×</button>
+    <button type="button" data-speed="12" title="Deň trvá asi pol minúty">12×</button>
+    <button type="button" data-speed="40" title="Deň trvá asi 10 sekúnd">40×</button>
+  </div>
+  </div>
+</header>
+
+<main class="stage">
+  <nav class="tools" id="tools" aria-label="Stavebné nástroje"></nav>
+
+  <section class="mapwrap" id="mapwrap">
+    <div class="mapframe" id="mapframe">
+      <canvas id="map" aria-label="Mapa lyžiarskeho strediska"></canvas>
+      <div class="tip" id="tip" hidden></div>
+      <div class="layers" id="layers" role="group" aria-label="Farebná mapa terénu">
+        <button type="button" data-layer="" class="on" aria-pressed="true">Bežná</button>
+        <button type="button" data-layer="snow" aria-pressed="false">Sneh</button>
+        <button type="button" data-layer="use" aria-pressed="false">Vyťaženie</button>
+        <button type="button" data-layer="mood" aria-pressed="false">Nálada</button>
+        <button type="button" data-layer="cover" aria-pressed="false">Pokrytie</button>
+      </div>
+      <div class="legend" id="legend" hidden></div>
+      <div class="maplabel" id="maplabel" hidden></div>
+      <div class="camctl" id="camctl" hidden>
+        <button type="button" data-cam="in" aria-label="Priblížiť" title="Priblížiť">+</button>
+        <button type="button" data-cam="out" aria-label="Oddialiť" title="Oddialiť">−</button>
+        <button type="button" data-cam="left" aria-label="Otočiť doľava" title="Otočiť doľava">↶</button>
+        <button type="button" data-cam="right" aria-label="Otočiť doprava" title="Otočiť doprava">↷</button>
+        <button type="button" data-cam="home" aria-label="Celé stredisko" title="Celé stredisko">⌂</button>
+      </div>
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+    </div>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  <aside class="side">
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" role="tab" data-tab="resort">Stredisko</button>
+      <button type="button" role="tab" data-tab="money">Financie</button>
+      <button type="button" role="tab" data-tab="guests">Hostia</button>
+      <button type="button" role="tab" data-tab="goals">Ciele</button>
+    </div>
+    <div class="panel" id="panel"></div>
+    <div class="side-foot">
+      <button type="button" class="ghost" id="btn-help">Ako hrať</button>
+      <button type="button" class="ghost" id="btn-tech">Technika</button>
+      <button type="button" class="ghost" id="btn-new">Nová hra</button>
+    </div>
+  </aside>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title" id="modal-card"></div>
+</div>
+
+<script src="js/world.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/tech.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/render.js"></script>
+<script src="js/render3d.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
