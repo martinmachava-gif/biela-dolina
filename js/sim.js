@@ -11,6 +11,7 @@ const busAt = new Map();                // čas príchodu -> skupina z autobusu
 let arrivals = [], arrIdx = 0, closedToday = false;
 let navDirty = true, staticDirty = true, terrainDirty = true, panelDirty = true;
 /* Večerné lyžovanie: po 16:00 ostanú otvorené len osvetlené zjazdovky a lanovky, ktoré k nim vedú. */
+let cabWait = -1;                       // hráč sedí v ratraku alebo naň čaká: deň sa neuzavrie skôr, než ratraky dojazdia
 let nightNow = false, nightTried = false, nightFair = 20;
 const litT = new Uint8Array(N);          // dlaždice v dosahu stožiarov
 const liftCloseT = () => (nightNow ? NIGHT_CLOSE : LIFT_CLOSE);
@@ -406,7 +407,7 @@ function ensureForecast() {
 
 function startDay() {
   S.clock = DAY_START;
-  nightNow = false; nightTried = false;
+  nightNow = false; nightTried = false; cabWait = -1;
   skiers = [];
   closedToday = false;
   undoClear();
@@ -1055,7 +1056,7 @@ function simStep(dt) {
   if (gone) skiers = skiers.filter(s => s.st !== 'gone');
   const allIn = arrIdx >= arrivals.length && skiers.length === 0;
   const waitNight = !nightTried && !S.today.closed && nightWanted();     // deň sa neskončí skôr, než sa rozhodne o večere
-  if (S.clock >= dayEndT() || (allIn && !waitNight && S.clock >= DAY_START + (arrivals.length ? 300 : 150))) { endDay(); return true; }
+  if (S.clock >= dayEndT() || (allIn && !waitNight && cabWait < 0 && S.clock >= DAY_START + (arrivals.length ? 300 : 150))) { endDay(); return true; }
   return false;
 }
 

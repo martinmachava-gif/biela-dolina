@@ -565,6 +565,9 @@ h1, h2, h3, p { margin: 0; }
   .layers button { padding: 8px 3px; font-size: 12.5px; }
 }
 
+@media (max-width: 560px) {
+  .mapframe.eye .toasts { bottom: 128px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .toast, .glow { animation: none; }
   .tools, .side, .sheet-head, .toasts { transition: none !important; }

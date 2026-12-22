@@ -734,7 +734,7 @@ if (MODE3D) (() => {
             vec2 v = p - uHead[i].xy; float a = dot(v, uHead[i].zw), b = abs(dot(v, vec2(-uHead[i].w, uHead[i].z)));
             hl += smoothstep(0.0, 0.25, a) * (1.0 - smoothstep(0.8, 4.2, a)) * (1.0 - smoothstep(0.35, 1.0, b / (0.2 + max(a, 0.0) * 0.42)));
           }
-          diffuseColor.rgb += alb * vec3(1.0, 0.93, 0.76) * min(hl, 1.2) * uHeadK * (0.85 + slope.x * 0.5);
+          diffuseColor.rgb += clamp(1.12 - dot(diffuseColor.rgb, vec3(0.42)), 0.06, 1.0) * alb * vec3(1.0, 0.93, 0.76) * min(hl, 1.2) * uHeadK * (0.85 + slope.x * 0.5);
           ` : ''}
         }`);
     };
@@ -1630,7 +1630,7 @@ if (MODE3D) (() => {
         const g = new T.Group(), body = new T.Mesh(GR.body, matV), lm = new T.Mesh(GR.lamp, matLamp);
         g.add(body, lm);
         gGroom.add(g);
-        R3.groomers.push({ g, hx: x, hz: z + 0.3, i: gi++ });      // cez deň stojí vo vrátach garáže, na vlastnej dlaždici
+        R3.groomers.push({ g, b, hx: x, hz: z + 0.3, i: gi++ });      // cez deň stojí vo vrátach garáže, na vlastnej dlaždici
       }
     }
     if (!su && !R3.slide) for (let i = 0; i < N; i++) {                          // zasypaná zjazdovka
@@ -1713,6 +1713,7 @@ if (MODE3D) (() => {
       const d = Math.hypot((_v.x + 1) / 2 * r.width - mx, (1 - _v.y) / 2 * r.height - my);
       if (d < bd) { bd = d; best = k; }
     }
+    window.pickD = bd;
     return best;
   };
   window.resize3D = function (w, h, dpr) {
@@ -1800,7 +1801,7 @@ if (MODE3D) (() => {
     const d = drag;
     drag = null;
     if (d.moved || ev.type !== 'pointerup') return;
-    if (R3.eye) { const g = d.btn === 0 && pickGuest3D(ev); if (g) selectGuest(g); return; }
+    if (R3.eye) { const g = d.btn === 0 && pickGuest3D(ev), q = d.btn === 0 && !g ? pickGroomer3D(ev) : -1; if (g) selectGuest(g); else if (q >= 0) selectGroomer(q); return; }
     if (d.btn === 2) cancelTool();
     else if (d.btn === 0 && tool.kind === 'select') selectAt3D(ev);
   };
@@ -1834,6 +1835,32 @@ if (MODE3D) (() => {
     }
     return (rigs[col] = { g, hands });
   }
+  /* kabína ratraka zvnútra: stĺpiky, palubná doska s displejom a ruky na ovládaní; os z je dopredu */
+  const cab = new T.Group();
+  {
+    const m = new Mdl(), o = new Mdl();
+    for (const s of [-1, 1]) {
+      m.tube('#20262f', 0.004, 0.118 * s, 0.18, 0.152, 0.112 * s, 0.335, 0.125);
+      m.tube('#20262f', 0.004, 0.118 * s, 0.18, -0.034, 0.112 * s, 0.335, -0.034);
+      m.tube('#39424f', 0.0085, 0.09 * s, 0.175, 0.06, 0.064 * s, 0.196, 0.1); m.sph('#4a5464', 0.0078, 0.06 * s, 0.199, 0.106);
+      m.tube('#8a93a0', 0.0022, 0.058 * s, 0.175, 0.114, 0.06 * s, 0.208, 0.108);
+      m.box('#d23a2e', 0.012, 0.012, 0.2, 0.118 * s, 0.178, 0.06);                // spodný rám bočného okna
+      m.box('#1e232b', 0.1, 0.075, 0.48, 0.14 * s, 0.038, 0); m.box('#59636f', 0.03, 0.03, 0.1, 0.1 * s, 0.09, 0.25);
+    }
+    m.box('#d23a2e', 0.25, 0.012, 0.21, 0, 0.341, 0.045);
+    m.box('#20262f', 0.23, 0.006, 0.006, 0, 0.333, 0.125); m.box('#20262f', 0.23, 0.006, 0.006, 0, 0.333, -0.034);
+    m.box('#2b3341', 0.232, 0.02, 0.04, 0, 0.172, 0.136); m.box('#d23a2e', 0.2, 0.05, 0.07, 0, 0.13, 0.18);
+    m.box('#1a2029', 0.034, 0.024, 0.005, -0.022, 0.193, 0.134);
+    m.box('#20262f', 0.24, 0.01, 0.2, 0, 0.12, 0.055);                           // podlaha
+    m.box('#d23a2e', 0.26, 0.05, 0.17, 0, 0.115, -0.125);                        // zadná plošina
+    m.box('#b9c2cf', 0.46, 0.1, 0.025, 0, 0.07, 0.3, 0, -0.25);                   // radlica
+    m.box('#7a8493', 0.44, 0.05, 0.09, 0, 0.04, -0.3); m.box('#59636f', 0.03, 0.03, 0.1, 0, 0.09, -0.25);      // fréza
+    o.box('#fff', 0.029, 0.018, 0.002, -0.022, 0.194, 0.1308);
+    const scr = new T.Mesh(o.geo(), new T.MeshBasicMaterial({ color: '#3fae86' }));
+    for (const q of [new T.Mesh(m.geo(), matV), scr]) { q.frustumCulled = false; cab.add(q); }
+    cab.visible = false; scene.add(cab);
+  }
+  const eyeCab = () => (R3.eye && R3.eye.gr != null ? R3.groomers[R3.eye.gr] || null : null);      // po prestavbe scény sú ratraky nové, preto podľa poradia
   const eyeIn = g => g.st === 'eat' || g.st === 'hut';
   function eyeTarget(g) {
     const L = g.lift && g.lift._p3;
@@ -1842,6 +1869,10 @@ if (MODE3D) (() => {
       return { x: L.ax + L.ux * d - L.uz * SIDE, y: L.yAt(d1) - 0.36, z: L.az + L.uz * d + L.ux * SIDE, h: L.yaw, p: Math.atan2(L.yAt(Math.min(L.len, d1 + 2)) - L.yAt(d1), 2) * 0.55 - 0.1, r: 0 };
     }
     if (g._wx == null) return null;
+    if (g.role) {
+      const h = g.g.rotation.y, sh = Math.sin(h), ch = Math.cos(h), sl = Math.atan2(hW(g._wx + sh * 1.6, g._wz + ch * 1.6) - hW(g._wx, g._wz), 1.6);
+      return { x: g._wx - sh * 0.03, y: g._wy + 0.2, z: g._wz - ch * 0.03, h, p: clamp(sl * 0.85 - 0.1, -0.9, 0.5), r: EYE.calm ? 0 : -g.g.rotation.z * 0.38 };
+    }
     const h = g._yaw || 0, sh = Math.sin(h), ch = Math.cos(h), kid = guestAge(g) < 14 ? 0.78 : 1;
     if (g.st === 'ride' && L) {
       const up = Math.atan2(hW(g._wx + sh * 2, g._wz + ch * 2) - hW(g._wx, g._wz), 2);
@@ -1857,23 +1888,33 @@ if (MODE3D) (() => {
     if (!R3.eye) EYE.yaw0 = camNow.yaw;
     EYE.fp.copy(camera.position); EYE.fq.copy(camera.quaternion); EYE.ff = camera.fov;
     R3.eye = g; R3.follow = null;
-    Object.assign(EYE, { t: 0, ly: 0, lp: 0, fov: 66, fresh: true, was: false });
+    Object.assign(EYE, { t: 0, ly: 0, lp: 0, fov: g.gr != null ? 70 : 66, fresh: true, was: false, back: 0, bk: 0 });
+    rig.visible = cab.visible = false;
     for (const k in rigs) rigs[k].g.visible = false;
     eyeUi();
   };
   window.eyeOff = function (follow) {
     const g = R3.eye;
     if (!g) return;
-    R3.eye = null; rig.visible = false;
+    R3.eye = null; rig.visible = cab.visible = false;
     const tx = camNow.tx, tz = camNow.tz;
     Object.assign(cam, { tx, tz, dist: 9, pitch: 0.56, yaw: EYE.yaw0 });
     camNow.yaw = EYE.yaw0 + wrapA(camNow.yaw - EYE.yaw0); camNow.dist = 1.6; camNow.pitch = 0.3;
     if (follow && skiers.includes(g)) R3.follow = g;
     eyeUi();
   };
+  window.eyeBack = function () { EYE.back = EYE.back ? 0 : 1; EYE.ly = EYE.lp = 0; return !!EYE.back; };
   function eyeCamera(dt) {
-    const g = R3.eye;
-    if (!(sel && sel.k === 'g' && sel.o === g) || !skiers.includes(g) || g.st === 'gone') {
+    const g = R3.eye, tr = g.gr != null;
+    if (tr) {
+      if (!eyeCab() || !eyeCab().moving) {
+        eyeOff(false);
+        notify('info', 'Ratraky skončili a vracajú sa do garáže.');
+        return false;
+      }
+    } else if (g.role) {
+      if (!g._on || R3.staff[g.role] !== g) { eyeOff(false); notify('info', 'Horská služba skončila zmenu.'); return false; }
+    } else if (!(sel && sel.k === 'g' && sel.o === g) || !skiers.includes(g) || g.st === 'gone') {
       const gone = !skiers.includes(g) || g.st === 'gone';
       eyeOff(false);
       if (gone) { if (sel && sel.k === 'g' && sel.o === g) sel = null; notify('info', 'Tento hosť už odišiel domov.'); }
@@ -1885,7 +1926,14 @@ if (MODE3D) (() => {
     }
     EYE.lp = clamp(EYE.lp, -1.1, 1.1);
     if (!drag && !pinch && animT - EYE.at > 2.5) { const q = Math.exp(-dt * 2); EYE.ly = wrapA(EYE.ly) * q; EYE.lp *= q; }
-    if (eyeIn(g)) {                                                               // vnútri: budova zvonka, kamera pomaly krúži
+    if (tr) {                                                                     // kabína: kamera je pevne spojená so strojom
+      const G = eyeCab().g;
+      EYE.bk += (EYE.back - EYE.bk) * (EYE.calm ? 1 : Math.min(1, dt * 5));
+      if (Math.abs(EYE.back - EYE.bk) < 0.002) EYE.bk = EYE.back;
+      camera.position.set(0, 0.266, 0.03 + 0.012 * EYE.bk).applyQuaternion(G.quaternion).add(G.position);
+      EYE.x = camera.position.x; EYE.h = camera.position.y; EYE.z = camera.position.z; EYE.y = G.rotation.y;
+      cab.position.copy(G.position); cab.quaternion.copy(G.quaternion);
+    } else if (eyeIn(g)) {                                                               // vnútri: budova zvonka, kamera pomaly krúži
       const b = g.arg && g.arg.x != null ? g.arg : null, bx = b ? b.x + 0.5 : g._wx == null ? g.x : g._wx, bz = b ? b.y + 0.5 : g._wz == null ? g.y : g._wz, an = animT * 0.12 + EYE.ly;
       const x = bx + Math.sin(an) * 2.3, z = bz + Math.cos(an) * 2.3, y = Math.max(hW(bx, bz) + 1.1, hW(x, z) + 0.35);
       EYE.x = x; EYE.h = y; EYE.z = z; EYE.y = Math.atan2(bx - x, bz - z); EYE.p = Math.atan2(hW(bx, bz) + 0.25 - y, 2.3); EYE.r = 0; EYE.fresh = true;
@@ -1900,13 +1948,18 @@ if (MODE3D) (() => {
         EYE.fresh = false;
       }
     }
-    const lookY = EYE.was ? 0 : EYE.ly;
-    camera.position.set(EYE.x, Math.max(EYE.h, hW(EYE.x, EYE.z) + 0.07), EYE.z);
-    camera.quaternion.setFromEuler(_e2.set(clamp(EYE.p + EYE.lp, -1.45, 1.45), EYE.y + Math.PI + lookY, EYE.r));
+    const lookY = EYE.was ? 0 : EYE.ly + Math.PI * EYE.bk;
+    if (tr) camera.quaternion.copy(cab.quaternion).multiply(_q.setFromEuler(_e2.set(clamp(EYE.lp - 0.12 - 0.12 * EYE.bk, -1.45, 1.45), Math.PI + lookY, 0)));
+    else {
+      camera.position.set(EYE.x, Math.max(EYE.h, hW(EYE.x, EYE.z) + 0.07), EYE.z);
+      camera.quaternion.setFromEuler(_e2.set(clamp(EYE.p + EYE.lp, -1.45, 1.45), EYE.y + Math.PI + lookY, EYE.r));
+    }
     const asp = cv.clientWidth / (cv.clientHeight || 1);                        // telefón na výšku: širší záber, nech vidno aj ruky a okolie
-    let fov = asp < 1 ? clamp(2 * Math.atan(Math.tan(EYE.fov * Math.PI / 360) * Math.min(1.75, 0.92 / asp)) * 180 / Math.PI, EYE.fov, 100) : EYE.fov;
+    let fov = asp < 1 ? clamp(2 * Math.atan(Math.tan(EYE.fov * Math.PI / 360) * Math.min(tr ? 1.25 : 1.75, 0.92 / asp)) * 180 / Math.PI, EYE.fov, 100) : EYE.fov;
     if (EYE.t < 1) {                                                              // plynulý prelet do očí
-      EYE.t = Math.min(1, EYE.t + dt / (EYE.calm ? 0.01 : 1.4));
+      const now = performance.now();
+      EYE.t = Math.min(1, EYE.t + (EYE.t ? Math.min(400, now - EYE.t0) / 1000 : 0.016) / (EYE.calm ? 0.01 : 0.9));      // v skutočnom čase, nech pomalý stroj nečaká dlhšie
+      EYE.t0 = now;
       /* oblúkom ponad hosťa za jeho chrbát, celý čas s hosťom v zábere; až na konci sa pohľad zrovná s jeho */
       const u = smooth(EYE.t), v = 1 - u, sh = Math.sin(EYE.y), ch = Math.cos(EYE.y), P1 = EYE.p1, P2 = EYE.p2.copy(camera.position);
       EYE.q2.copy(camera.quaternion);
@@ -1922,9 +1975,10 @@ if (MODE3D) (() => {
     Object.assign(camNow, { tx: EYE.x, tz: EYE.z, yaw: EYE.y + Math.PI + lookY, pitch: 0.3, dist: 12 });
     Object.assign(cam, { tx: EYE.x, tz: EYE.z });
     /* ruky: len keď ich má pred sebou lyžiar, nie cyklista, turista či človek v kabínke */
-    rig.visible = EYE.t > 0.85 && !EYE.was && !g.k && !(g.st === 'ride' && g.lift && g.lift.type === 'kabinka');
+    cab.visible = tr && EYE.t > 0.85;
+    rig.visible = !tr && EYE.t > 0.85 && !EYE.was && !g.k && !(g.st === 'ride' && g.lift && g.lift.type === 'kabinka');
     if (rig.visible) {
-      const R = rigFor(JACKETS[g.ci]), sw = g.st === 'ski' || g.st === 'peak' ? (g._roll || 0) / 0.34 : 0, low = g.st === 'ride' ? -0.012 : 0;
+      const R = rigFor(g.role ? SUIT[g.role].coat : JACKETS[g.ci]), sw = g.role ? g.g.rotation.z / 0.3 : g.st === 'ski' || g.st === 'peak' ? (g._roll || 0) / 0.34 : 0, low = g.st === 'ride' ? -0.012 : 0;
       if (R.g.parent !== rig) rig.add(R.g);
       for (const k in rigs) rigs[k].g.visible = rigs[k] === R;
       R.hands.forEach((o, i) => { const s = i ? 1 : -1; o.position.set(s * (0.074 + 0.006 * sw * s), -0.056 + low + 0.012 * sw * s, -0.115 - 0.012 * sw * s); o.rotation.set(0.12 * sw * s, 0, 0); });
@@ -2439,6 +2493,7 @@ if (MODE3D) (() => {
       if (s.hide) continue;
       o.g.position.set(s.x, o._wy, s.z);
       o.g.rotation.set(s.tilt || 0, s.yaw, s.roll || 0, 'YXZ');
+      if (R3.eye === o && EYE.t > 0.8) o.g.visible = false;                      // vlastné telo by zakrylo výhľad
       o.arm.rotation.set(s.arm, 0, r === 'vlekar' ? 0.25 : 0.12);
       if (o.ski) o.ski.visible = !S.su;
       if (o.extra) o.extra.visible = r !== 'zachranar' || !!s.sled;
@@ -2455,6 +2510,22 @@ if (MODE3D) (() => {
       const d = Math.hypot((_v.x + 1) / 2 * r.width - mx, (1 - _v.y) / 2 * r.height - my);
       if (d < bd) { bd = d; best = k; }
     }
+    window.pickD = bd;
+    return best;
+  };
+
+  /* Ratrak na svahu pod kurzorom, vráti jeho poradie alebo -1. */
+  window.pickGroomer3D = function (ev) {
+    const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, f = r.height / 2 / Math.tan(camera.fov * Math.PI / 360);
+    let best = -1, bd = 1;
+    R3.groomers.forEach((g, i) => {
+      if (!g.moving || eyeCab() === g) return;
+      const q = g.g.position;
+      _v.set(q.x, q.y + 0.15, q.z).project(camera);
+      if (_v.z > 1 || _v.z < -1) return;
+      const d = Math.hypot((_v.x + 1) / 2 * r.width - mx, (1 - _v.y) / 2 * r.height - my) / Math.max(22, 0.3 * f / Math.max(0.4, camera.position.distanceTo(q)));
+      if (d < bd) { bd = d; best = i; }
+    });
     return best;
   };
 
@@ -2462,19 +2533,28 @@ if (MODE3D) (() => {
     const tour = R3.tour, work = !S.su && S.clock > liftCloseT() + 12 && tour.length > 1;
     for (const g of R3.groomers) {
       g.moving = work;
-      if (!work) { g.lx = null; g.g.position.set(g.hx, hW(g.hx, g.hz) + 0.01, g.hz); g.g.rotation.set(0, 0, 0); continue; }
+      if (!work) { g.lx = null; g.yaw = null; g.k = null; g.g.position.set(g.hx, hW(g.hx, g.hz) + 0.01, g.hz); g.g.rotation.set(0, 0, 0); continue; }
       const t = (S.clock - liftCloseT() - 12) * 0.9 + g.i * tour.length / R3.groomers.length, k = Math.floor(t) % (tour.length - 1), f = t - Math.floor(t);
-      const a = tour[k], b = tour[k + 1], ax = a % W + 0.5, az = (a - a % W) / W + 0.5, bx = b % W + 0.5, bz = (b - b % W) / W + 0.5;
-      const x = lerp(ax, bx, f), z = lerp(az, bz, f), y = hW(x, z);
-      const yaw = Math.atan2(bx - ax, bz - az), pitch = Math.atan2(hW(ax, az) - hW(bx, bz), Math.hypot(bx - ax, bz - az) || 1);
+      /* dielom prechádza oblúkom od hrany k hrane; keď ďalší diel nesusedí, presunie sa naň naraz */
+      const at = q => { const c = tour[q]; return [c % W + 0.5, (c - c % W) / W + 0.5]; }, near1 = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 1.5;
+      const c = at(k), p0 = k ? at(k - 1) : c, p1 = at(k + 1), a = near1(p0, c) ? [(p0[0] + c[0]) / 2, (p0[1] + c[1]) / 2] : c, b = near1(p1, c) ? [(p1[0] + c[0]) / 2, (p1[1] + c[1]) / 2] : c;
+      const e = 1 - f, x = e * e * a[0] + 2 * e * f * c[0] + f * f * b[0], z = e * e * a[1] + 2 * e * f * c[1] + f * f * b[1], y = hW(x, z);
+      const vx = e * (c[0] - a[0]) + f * (b[0] - c[0]), vz = e * (c[1] - a[1]) + f * (b[1] - c[1]), want = Math.hypot(vx, vz) > 0.02 ? Math.atan2(vx, vz) : g.yaw || 0;
+      const dc = g.lc == null ? 9 : Math.abs(S.clock - g.lc);
+      if (g.k != null && k !== g.k && !near1(at(Math.min(g.k, tour.length - 1)), c) && dc < 2) { g.lx = null; g.yaw = null; }
+      g.k = k; g.lc = S.clock;
+      g.yaw = g.yaw == null ? want : g.yaw + wrapA(want - g.yaw) * (1 - Math.exp(-dc * 7));       // na konci pruhu sa otočí na mieste
+      const yaw = g.yaw, sy = Math.sin(yaw) * 0.22, cy = Math.cos(yaw) * 0.22, pitch = Math.atan2(hW(x - sy, z - cy) - hW(x + sy, z + cy), 0.44), roll = Math.atan2(hW(x + cy, z - sy) - hW(x - cy, z + sy), 0.44);
       if (g.lx != null && Math.hypot(x - g.lx, z - g.lz) < 6) strip(wipes, g.lx, g.lz, x + Math.sin(yaw) * 0.1, z + Math.cos(yaw) * 0.1, 0.46, 1);
       g.lx = x; g.lz = z;
       g.g.position.set(x, y + 0.01, z);
-      g.g.rotation.set(pitch, yaw, 0, 'YXZ');
+      g.g.rotation.set(pitch, yaw, roll, 'YXZ');
+      if (S.speed > 0 && !modalOpen && camNow.dist < 22 && Math.hypot(x - camNow.tx, z - camNow.tz) < camNow.dist) emitSpray(x - sy * 1.6 + cy * (Math.random() * 1.6 - 0.8), y, z - cy * 1.6 - sy * (Math.random() * 1.6 - 0.8), -sy * 0.5, -cy * 0.5, 1);      // sneh od frézy
     }
+    for (const g of R3.groomers) g.g.visible = !(cab.visible && eyeCab() === g);      // z kabíny vidno vlastný vnútrajšok, nie vonkajší model
     /* svetlomety najbližších ratrakov osvetlia sneh pred nimi */
     const near = R3.groomers.filter(g => g.moving).sort((a, b) => Math.hypot(a.g.position.x - camNow.tx, a.g.position.z - camNow.tz) - Math.hypot(b.g.position.x - camNow.tx, b.g.position.z - camNow.tz));
-    snowU.uHeadK.value = near.length ? duskNow * 0.62 : 0;
+    snowU.uHeadK.value = near.length ? duskNow * (eyeCab() ? 0.4 : 0.62) : 0;
     snowU.uHead.value.forEach((h, i) => {
       const g = near[i] && near[i].g;
       if (g) h.set(g.position.x + Math.sin(g.rotation.y) * 0.14, g.position.z + Math.cos(g.rotation.y) * 0.14, Math.sin(g.rotation.y), Math.cos(g.rotation.y)); else h.set(-99, -99, 0, 1);
@@ -2511,6 +2591,7 @@ if (MODE3D) (() => {
   window.draw3D = function (dtR) {
     if (!R3.ready) return;
     animT += dtR;
+    updateGroomers();                                                            // pred kamerou, ktorá môže sedieť v kabíne
     updateCamera(dtR);
     updateLight();
     if (R3.needCast) {
@@ -2529,7 +2610,6 @@ if (MODE3D) (() => {
     updateLifts();
     R3.frame = (R3.frame || 0) + 1; R3.dt = Math.min(0.1, dtR);
     newDayTracks();
-    updateGroomers();
     updateStaff(dtR);
     updateSkiers();
     updateProjects();

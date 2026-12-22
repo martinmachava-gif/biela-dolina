@@ -191,8 +191,10 @@ function tileAt(ev) {
 
 /* 3D: klik nástrojom Výber vyberie hosťa, inak stavbu na dlaždici. */
 function selectAt3D(ev) {
-  const w = pickStaff3D(ev);
-  if (w) { selectStaff(w, false); return; }
+  const w = pickStaff3D(ev), wd = pickD, near = pickGuest3D(ev), gd = pickD;
+  if (w && !(near && gd < wd)) { selectStaff(w, false); return; }
+  const gr = pickGroomer3D(ev);
+  if (gr >= 0) { selectGroomer(gr); return; }
   const g = pickGuest3D(ev);
   if (g) { selectGuest(g); return; }
   const p = !pickObj3D(ev) && pickProj3D(ev);
@@ -567,12 +569,9 @@ function villageText() {
   if (!g) return 'plne rozrastená';
   return S.rep >= g.rep ? 'rastie' : 'porastie pri reputácii ' + g.rep;
 }
-/* Pohľad očami hosťa. Voľba sa pamätá: kto si vyberie pohľad zhora, tomu ho ukáže aj pri ďalšom hosťovi. */
-let eyePref = true, eyeSpeed = 0;
-try { eyePref = localStorage.getItem('biela-dolina-pohlad') !== 'zhora'; } catch (e) { /* nič */ }
+/* Pohľad očami hosťa. Klik na človeka vedie vždy do jeho očí, na pohľad zhora sa prepína v karte. */
+let eyeSpeed = 0, eyeTo = 1;
 function eyeSet(on) {
-  eyePref = on;
-  try { localStorage.setItem('biela-dolina-pohlad', on ? 'oci' : 'zhora'); } catch (e) { /* nič */ }
   if (on) { if (sel && sel.k === 'g') { eyeOn(sel.o); sheetSet(null); } } else eyeOff(true);
   panelDirty = true;
 }
@@ -582,30 +581,66 @@ function eyeUi() {
   $('mapframe').classList.toggle('eye', on);
   $('eyebar').hidden = !on;
   hover = null; $('tip').hidden = true; panelDirty = true;
-  if (on) { if (S.speed > 1) { eyeSpeed = S.speed; setSpeed(1); } eyeTick(); } else { if (eyeSpeed && S.speed === 1) setSpeed(eyeSpeed); eyeSpeed = 0; }
+  if (on) {
+    const cab = R3.eye.gr != null;
+    if (!cab) cabWait = -1;
+    const to = cab ? 0.25 : 1;
+    if (S.speed > to) { eyeSpeed = eyeSpeed || S.speed; setSpeed(to); } else if (eyeSpeed && S.speed === eyeTo && to > eyeTo) setSpeed(to);
+    eyeTo = to;
+    $('eye-next').textContent = cab ? 'Pozrieť dozadu' : 'Iný hosť';
+    eyeTick();
+  } else { if (eyeSpeed && S.speed === eyeTo) setSpeed(eyeSpeed); eyeSpeed = 0; cabWait = -1; }
 }
 function eyeTick() {
+  if (MODE3D && !R3.eye && cabWait >= 0 && !modalOpen) {
+    const g = R3.groomers[cabWait];
+    if (!g || S.su || R3.tour.length < 2) { cabWait = -1; panelDirty = true; } else if (g.moving) selectGroomer(cabWait);
+  }
   if (!MODE3D || !R3.eye) return;
-  const g = R3.eye, n = guestName(g) + ', ' + guestAge(g) + ' rokov', s = guestState(g);
+  const g = R3.eye, cab = g.gr != null, n = cab ? groomerName(g.gr) : g.role ? S.team.who[g.role].n + ', horská služba' : guestName(g) + ', ' + guestAge(g) + ' rokov', s = cab ? groomerState(g.gr) : g.role ? 'hliadkuje na zjazdovkách' : guestState(g);
   if ($('eye-name').textContent !== n) $('eye-name').textContent = n;
   if ($('eye-state').textContent !== s) $('eye-state').textContent = s;
 }
+/* Ratrak: v prvom sedí ratrakista z tímu. Do kabíny sa dá sadnúť len počas večernej úpravy. */
+function groomerName(i) {
+  const p = !i && S.team && S.team.who.ratrak;
+  return (R3.groomers.length > 1 ? 'Ratrak ' + (i + 1) : 'Ratrak') + (p && !crewAway(p) ? ', ' + p.n : '');
+}
+function groomerState(i) {
+  const q = R3.groomers[i] && R3.groomers[i].g.position, t = q ? idx(clamp(Math.floor(q.x), 0, W - 1), clamp(Math.floor(q.z), 0, H - 1)) : 0, m = Math.max(1, Math.round(dayEndT() - S.clock));
+  return 'upravuje ' + ['modrú', 'červenú', 'čiernu'][diff[t] || 0] + ' zjazdovku, ešte ' + m + ' min';
+}
+function selectGroomer(i) {
+  const g = R3.groomers[i];
+  if (!g || R3.tour.length < 2) { toast('Ratraky nemajú čo upravovať, žiadna zjazdovka nie je otvorená.'); return; }
+  if (!g.moving) {
+    cabWait = cabWait === i ? -1 : i; panelDirty = true;
+    if (cabWait >= 0) toast('Miesto v kabíne máš. Keď ratraky po zatvorení lanoviek vyrazia, pohľad sa prepne sám.', 'good');
+    return;
+  }
+  cabWait = i;
+  sel = { k: 'b', o: g.b };
+  eyeOn({ gr: i });
+  setTab('resort');
+  sheetSet(null);
+}
 function eyeNext() {
+  if (R3.eye && R3.eye.gr != null) { $('eye-next').textContent = eyeBack() ? 'Pozrieť dopredu' : 'Pozrieť dozadu'; return; }
   const a = skiers.filter(k => k !== R3.eye && k._on), b = a.filter(k => k.st === 'ski'), c = b.length ? b : a;
   if (c.length) selectGuest(c[Math.floor(Math.random() * c.length)]); else toast('Na svahu teraz nikto iný nie je.');
 }
 function selectGuest(g) {
   sel = { k: 'g', o: g };
-  if (MODE3D && eyePref) eyeOn(g);
-  else if (MODE3D) { R3.follow = g; if (g._on) focus3D(g._wx, g._wz, 9); }
+  if (MODE3D) eyeOn(g);
   setTab('resort');
-  sheetSet(MODE3D && eyePref ? null : 'panel');
+  sheetSet(MODE3D ? null : 'panel');
   panelDirty = true;
 }
 /* Zamestnanec na mape: kamera ide za ním a v karte Ľudia sa ukáže jeho kartička. */
 function selectStaff(r, fromPanel) {
   const o = R3.staff[r];
   if (!o || !o._on) { toast('Teraz má voľno. V práci je od rána do zatvorenia lanoviek.'); return; }
+  if (r === 'zachranar' && !fromPanel && !S.su) { sel = null; teamShow = r; eyeOn(o); setTab('team'); sheetSet(null); return; }
   sel = null; R3.follow = o;
   focus3D(o._wx, o._wz, 6);
   if (fromPanel) { sheetPeek(); return; }
@@ -762,6 +797,7 @@ function selCard() {
     <div class="btns"><button type="button" class="btn" data-act="layer-cover">Ukáž mapu Pokrytie</button></div>` : ''}
     ${B.upkeep ? `<div class="row"><span>Prevádzka</span><span>${fmt(bUpkeep(b))} denne</span></div>` : ''}
     ${B.cap ? '<div class="row"><span>Dnes</span><span data-live="sel"></span></div>' : ''}
+    ${b.type === 'ratrak' && MODE3D && !S.su ? `<div class="btns"><button type="button" class="btn primary" data-act="g-cab">${cabWait >= 0 && R3.groomers[cabWait] && R3.groomers[cabWait].b === b && !R3.eye ? 'Zrušiť miesto v kabíne' : 'Sadnúť do kabíny'}</button></div>` : ''}
     <div class="btns"><button type="button" class="btn" data-act="tech">O zariadení</button><button type="button" class="btn" data-act="demolish-sel">Zbúrať</button></div>
   </div>`;
 }
@@ -1403,6 +1439,9 @@ function panelAction(act, el) {
     case 'toggle-b':
       if (sel && sel.k === 'b') setBuildingOpen(sel.o, !!sel.o.off);
       break;
+    case 'g-cab':
+      if (sel && sel.k === 'b') selectGroomer(R3.groomers.findIndex(g => g.b === sel.o));
+      break;
     case 'g-eye':
       eyeSet(el.dataset.v === '1');
       break;
@@ -1501,7 +1540,7 @@ function showHelp() {
       <li><span><b>Zjazdovky kresli ťahaním.</b> Musia viesť od hornej stanice stále dolu, až k dedine alebo k dolnej stanici niektorej lanovky.</span></li>
       <li><span><b>Lanovku postavíš dvoma klikmi.</b> Najprv dolná stanica, potom horná. Výkričník na stanici znamená, že od nej nevedie zjazdovka.</span></li>
       <li><span><b>Hostia chcú jesť, požičať si lyže a nečakať v rade.</b> Čo im chýba, nájdeš v karte Hostia.</span></li>
-      ${MODE3D ? '<li><span><b>Zajazdi si s hosťami.</b> Klikni na lyžiara a uvidíš svah jeho očami. Ťahaním sa obzeráš, Esc ťa vráti na mapu.</span></li>' : ''}
+      ${MODE3D ? '<li><span><b>Zajazdi si s hosťami.</b> Klikni na lyžiara a uvidíš svah jeho očami. Ťahaním sa obzeráš, Esc ťa vráti na mapu. Po zatvorení lanoviek sa rovnako sadne do ratraka.</span></li>' : ''}
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
       <li><span><b>Na strmých svahoch hrozia lavíny.</b> Po silnom snežení sa ráno rozhodneš, či ohrozené zjazdovky zavrieť, odstreliť sneh, alebo riskovať. Mapa Lavíny ukáže nebezpečné miesta a kam patria zábrany.</span></li>

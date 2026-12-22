@@ -12,7 +12,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Ľudia:** päť kľúčových miest s uchádzačmi, mzdami, skúsenosťami, školením a chuťou zostať.
 - **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
-- **Pohľad očami hosťa:** klik na lyžiara prenesie kameru do jeho očí, na zjazdovke aj na lanovke.
+- **Pohľad očami hosťa:** klik na lyžiara prenesie kameru do jeho očí, na zjazdovke aj na lanovke. Večer sa dá sadnúť do kabíny ratraka.
 - **Lavíny:** po silnom snežení rastie na strmých svahoch nebezpečenstvo v piatich stupňoch. Hráč zjazdovky zavrie, dá sneh odstreliť, alebo riskuje. Natrvalo pomôžu zábrany.
 - **Udalosti:** výpadok prúdu, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
 - **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
