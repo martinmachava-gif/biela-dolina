@@ -66,6 +66,7 @@
         <button type="button" data-layer="use" aria-pressed="false">Vyťaženie</button>
         <button type="button" data-layer="mood" aria-pressed="false">Nálada</button>
         <button type="button" data-layer="cover" aria-pressed="false">Pokrytie</button>
+        <button type="button" data-layer="aval" aria-pressed="false">Lavíny</button>
       </div>
       <div class="legend" id="legend" hidden></div>
       <div class="maplabel" id="maplabel" hidden></div>
@@ -75,6 +76,11 @@
         <button type="button" data-cam="left" aria-label="Otočiť doľava" title="Otočiť doľava">↶</button>
         <button type="button" data-cam="right" aria-label="Otočiť doprava" title="Otočiť doprava">↷</button>
         <button type="button" data-cam="home" aria-label="Celé stredisko" title="Celé stredisko">⌂</button>
+      </div>
+      <div class="eyebar" id="eyebar" hidden>
+        <div><b id="eye-name"></b><span id="eye-state"></span></div>
+        <button type="button" class="btn" data-eye="next">Iný hosť</button>
+        <button type="button" class="btn primary" data-eye="off">Späť na mapu</button>
       </div>
       <div class="toasts" id="toasts" aria-live="polite"></div>
     </div>
@@ -130,6 +136,7 @@
 <script src="js/world.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/events.js"></script>
+<script src="js/laviny.js"></script>
 <script src="js/staff.js"></script>
 <script src="js/undo.js"></script>
 <script src="js/rival.js"></script>

@@ -14,9 +14,8 @@ const evMod = k => S.ev.mods.reduce((a, m) => (m.k === k && evOn(m) ? a * m.v : 
 const evAdd = (k, v, first, days, t, tc) => S.ev.mods.push({ k, v, from: evDay() + first, to: evDay() + first + days - 1, t, tc: tc || 0 });
 const evLater = (id, inDays, p) => S.ev.due.push({ id, day: evDay() + inDays, p: p || {} });
 const evRep = v => { S.rep = clamp(S.rep + (v < 0 ? v * (1 - 0.06 * crew('zachranar')) : v), 0, 100); };
-/* Lavínová uzávera platí pre čierne diely. */
+/* Platí dnes lavínová uzávera? Ktoré diely zatvára, určuje js/laviny.js. */
 let evBlack = false;
-const evShut = i => evBlack && diff[i] === 2;
 
 /* Sumy sa odvíjajú od bežného denného príjmu, aby mali váhu v malom aj veľkom stredisku. */
 function evBase() {
@@ -47,29 +46,10 @@ function evLockFood(b, inDays, days, why) {
 }
 
 /* ---------- Zoznam udalostí ----------
+   Lavíny pridáva js/laviny.js, neprichádzajú náhodne.
    w = váha, ok = kedy môže nastať, at = čas od–do, make = údaje, opts = možnosti.
    Možnosť: t nápis, d čo spraví, c cena (zaplatí sa sama), go vráti výsledok. */
 const EVENTS = {
-  lavina: {
-    t: 'Lavínové nebezpečenstvo', w: 1.6, at: [500, 530],
-    ok: () => RS.by[2] >= 4 && S.snow > 45 && (S.weather.snowfall >= 8 || S.weather.temp > 1 || S.weather.type === 'blizzard'),
-    make() {
-      const acc = S.lifts.filter(l => l._acc).map(l => l.id);
-      evBlack = true; rebuildNav();
-      const cut = S.lifts.filter(l => acc.includes(l.id) && !l._acc).map(l => l.name);
-      evBlack = false; rebuildNav();
-      return { cut, blast: evSum(0.35), fine: evSum(1.2) };
-    },
-    text: p => 'Horská služba hlási tretí stupeň. Nad čiernymi zjazdovkami drží vrstva snehu, ktorá sa môže odtrhnúť.' + (p.cut.length ? ' Bez čiernych zjazdoviek sa hostia nedostanú na: ' + p.cut.join(', ') + '.' : ''),
-    opts: p => [
-      { t: 'Zavrieť čierne zjazdovky', d: 'Dnes a zajtra. Bezpečné a zadarmo, experti však budú frflať.', go() { evAdd('black', 1, 0, 2, 'Čierne zjazdovky sú zavreté pre lavíny'); for (const s of skiers) if (s.skill === 2) mood(s, 'event', -4); return 'Na čiernych zjazdovkách visia zákazy. Pozajtra ráno ich otvoríš.'; } },
-      { t: 'Odstreliť lavínu', d: 'Čierne zjazdovky budú zavreté len do 11:00.', c: p.blast, go() { evAdd('black', 1, 0, 1, 'Odstrel lavíny do 11:00', 660); return 'O jedenástej sa svah otvorí a bude bezpečný.'; } },
-      { t: 'Nechať otvorené', d: 'Riskneš to. Asi v jednom prípade zo štyroch lavína spadne.', go() {
-        if (Math.random() < 0.27) { addExp('event', p.fine); evRep(-7); evAll('event', -8); evAdd('black', 1, 0, 3, 'Čierne zjazdovky zavrela horská služba'); return 'Lavína zasypala okraj zjazdovky. Nikto sa vážne nezranil, no úrad ti dal pokutu ' + fmt(p.fine) + ', svah je na tri dni zavretý a píše sa o tom v novinách.'; }
-        return 'Svah vydržal a experti si užili prašan. Tentoraz to vyšlo.';
-      } }
-    ]
-  },
   uraz: {
     t: 'Úraz na svahu', w: 1.3, at: [600, 860],
     ok: () => skiers.filter(s => s.st === 'ski').length >= 4 || S.clock < 560,
@@ -232,8 +212,13 @@ function evSchedule() {
   const d = evDay(), E = S.ev;
   if (E.plan && E.plan.day === d) return;               // po načítaní hry ostáva tá istá udalosť
   E.plan = null;
+  if (!S.today.closed && avNeed()) {                   // lavíny majú prednosť a nečakajú na svoj deň
+    const at = EVENTS.lavina.at;
+    E.plan = { day: d, id: 'lavina', at: S.av.auto ? DAY_START : Math.round(at[0] + Math.random() * (at[1] - at[0])) };
+    return;
+  }
   if (d < E.next || S.today.closed || (S.su ? S.su.d > SUMMER_DAYS - 2 : S.day > SEASON_DAYS - 3)) return;
-  const can = Object.keys(EVENTS).filter(k => (S.su ? EVENTS[k].su : EVENTS[k].su !== 1) && !(d - E.last[k] < EV_REPEAT) && EVENTS[k].ok());
+  const can = Object.keys(EVENTS).filter(k => !EVENTS[k].av && (S.su ? EVENTS[k].su : EVENTS[k].su !== 1) && !(d - E.last[k] < EV_REPEAT) && EVENTS[k].ok());
   if (!can.length) return;
   const ws = can.map(k => EVENTS[k].w * (k === 'uraz' ? (E.safe === S.season ? 0.2 : 1) * Math.max(0.2, 1 - 0.13 * crew('zachranar')) : 1));
   const id = pickWeighted(can, ws), at = EVENTS[id].at;
@@ -242,7 +227,8 @@ function evSchedule() {
 /* Beží v každom kroku simulácie. Vráti true, keď sa má hra zastaviť a počkať na rozhodnutie. */
 function evTick() {
   const E = S.ev, b = E.mods.some(m => m.k === 'black' && evOn(m));
-  if (b !== evBlack) { evBlack = b; navDirty = true; if (!b) notify('info', 'Čierne zjazdovky sú opäť otvorené.'); }
+  if (b !== evBlack) { evBlack = b; navDirty = true; if (!b) notify('info', 'Zjazdovky zavreté pre lavíny sú opäť otvorené.'); }
+  avTick();
   const P = E.plan;
   if (!P || P.done || S.clock < P.at) return false;
   P.done = true;
@@ -250,6 +236,7 @@ function evTick() {
   if (S.today.closed || !D.ok()) return false;
   const p = D.make();
   evLive = { id: P.id, t: D.t, text: D.text(p), opts: D.opts(p).filter(Boolean) };
+  if (avAuto()) return false;
   notify('event', evLive);
   return true;
 }
@@ -261,7 +248,7 @@ function evChoose(k) {
   if (o.c) addExp('event', o.c);
   const E = S.ev, res = o.go();
   E.last[L.id] = evDay(); E.n++;
-  E.next = evDay() + EV_GAP[0] + Math.floor(Math.random() * (EV_GAP[1] - EV_GAP[0] + 1));
+  if (L.id !== 'lavina') E.next = evDay() + EV_GAP[0] + Math.floor(Math.random() * (EV_GAP[1] - EV_GAP[0] + 1));
   evBlack = E.mods.some(m => m.k === 'black' && evOn(m));
   navDirty = true; panelDirty = true;
   return { t: L.t, o: o.t, res };
@@ -280,4 +267,5 @@ function evSeasonEnd() {
   for (const b of S.buildings) if (b.lock) { b.off = false; delete b.lock; }
   Object.assign(S.ev, { mods: [], due: [], plan: null, next: evDay() + 4 });
   evBlack = false;
+  Object.assign(S.av, { load: 0, shut: null, hit: [], fall: null });
 }

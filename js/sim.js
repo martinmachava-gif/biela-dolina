@@ -94,6 +94,7 @@ function nodeLifts(id) {
 
 function rebuildNav() {
   navDirty = false;
+  avCalc();
   litT.fill(0);
   const LR = BUILDINGS.svetlo.radius, LQ = Math.ceil(LR);
   for (const b of S.buildings) {
@@ -424,6 +425,7 @@ function startDay() {
   }
   ensureForecast();
   evMorning();
+  avMorning();
   rebuildNav();
   if (!S.su) rivalMorning();                       // súper má v lete zatvorené
   let n = calcVisitors();
@@ -536,7 +538,7 @@ function endDay() {
   if (S.loan > 0 && !S.su) addExp('interest', Math.round(S.loan * ECON.loanRate));
   if (S.money < 0) addExp('interest', Math.round(-S.money * ECON.overdraftRate));
 
-  if (!S.su) snowNight(w);
+  if (!S.su) { snowNight(w); avNight(w); }
 
   const inc = sumVals(t.inc), exp = sumVals(t.exp);
   const avg = t.gone ? t.sat / t.gone : null;
@@ -653,6 +655,7 @@ function walkDown(s, penalty) {
   walkTo(s, BASE_PT.x + (Math.random() - 0.5) * 2, BASE_PT.y, 'node', 0);
 }
 function depart(s) {
+  if (S.today.avMood && s.skill > 0 && !s.k) mood(s, 'event', s.skill === 2 ? -8 : -3);     // ohrozené zjazdovky boli celý deň zavreté
   if (pN('dedina')) mood(s, 'town', PJ.townMood[pN('dedina')]);
   S.today.gone++;
   S.today.sat += clamp(s.sat, 0, 100);
@@ -1110,6 +1113,7 @@ function placeCheck(type, x, y) {
   const B = BUILDINGS[type], i = idx(x, y);
   if (tileObj[i]) return { ok: false, msg: 'miesto je obsadené' };
   if (S.piste[i]) return { ok: false, msg: 'budova nemôže stáť na zjazdovke' };
+  if (B.steep && slopeP[i] < B.steep) return { ok: false, msg: 'svah je tu príliš mierny, lavína sa tu neodtrhne' };
   if (B.near && Math.hypot(x - BASE.x, y - BASE.y) > B.near) return { ok: false, msg: 'musí stáť bližšie k dedine' };
   if (type !== 'parkovisko') for (const l of S.lifts) {
     if (distSeg(x + 0.5, y + 0.5, l.x1 + 0.5, l.y1 + 0.5, l.x2 + 0.5, l.y2 + 0.5) < 0.62) return { ok: false, msg: 'pod lanovkou sa stavať nedá' };
@@ -1282,6 +1286,7 @@ function adopt(d) {
   if (S.maint == null) S.maint = 1;
   if (!S.ev) S.ev = Object.assign(blankEvents(), { next: evDay() + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
+  if (!S.av) S.av = blankAv();                   // hra uložená pred lavínami
   if (!S.md) S.md = blankMedals();               // hra uložená pred medailami
   if (!S.pj) S.pj = blankProj();                 // hra uložená pred veľkými projektmi
   if (!S.years) S.years = statFromHist();        // hra uložená pred ročným prehľadom

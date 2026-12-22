@@ -238,6 +238,16 @@ h1, h2, h3, p { margin: 0; }
 }
 .camctl button:hover { border-color: var(--sign); color: var(--sign); }
 .camctl[hidden] { display: none; }
+/* pohľad očami hosťa: mapové vrstvy sa schovajú, dole ostane meno a návrat */
+.mapframe.eye :is(.layers, .legend, .maplabel) { display: none; }
+.mapframe.eye #map { cursor: grab !important; }
+.eyebar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 20px); box-sizing: border-box; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 4px; background: rgba(13, 26, 44, 0.9); }
+.eyebar[hidden] { display: none; }
+.eyebar > div { display: flex; flex-direction: column; min-width: 0; margin-right: 8px; line-height: 1.3; }
+.eyebar b { font-family: var(--f-display); font-size: 17px; }
+.eyebar span { font-size: 13px; color: var(--mute); }
+.eyebar .btn { flex: none; margin: 0; }
+.mapframe.eye .toasts { bottom: 84px; }
 .layers { position: absolute; left: 10px; top: 10px; z-index: 4; display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: rgba(13, 26, 44, 0.9); }
 .layers button { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 6px 10px; font-family: var(--f-display); font-weight: 700; font-size: 15px; color: var(--mute); }
 .layers button:last-child { border-right: 0; }
@@ -547,9 +557,12 @@ h1, h2, h3, p { margin: 0; }
   .camctl button { width: 36px; height: 36px; }
   .guide p { max-width: none; }
 }
+@media (max-width: 420px) {
+  .layers button { padding: 8px 5px; }
+}
 @media (max-width: 359px) {
   .hud:not(.open) .s-wx { display: none; }
-  .layers button { padding: 8px 5px; font-size: 13px; }
+  .layers button { padding: 8px 3px; font-size: 12.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -567,7 +580,8 @@ h1, h2, h3, p { margin: 0; }
 /* legenda mapy Pokrytie: farebné štvorčeky namiesto stupnice */
 .lsw { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 .lsw span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.lsw i { width: 11px; height: 11px; border-radius: 2px; border: 1px solid rgba(255,255,255,.35); }
+.lsw i.tri { width: 0; height: 0; border: solid transparent; border-width: 0 6px 11px; border-bottom-color: #ff7a1a; border-radius: 0; }
+.lsw i:not(.tri) { width: 11px; height: 11px; border-radius: 2px; border: 1px solid rgba(255,255,255,.35); }
 
 /* Technika */
 .sub { color: var(--mute); font-size: 13px; margin: -2px 0 2px; }

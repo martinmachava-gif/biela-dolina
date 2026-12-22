@@ -95,6 +95,21 @@ const TECH = {
     ],
     game: 'V hre jedna stavba zastupuje celú vetvu zasnežovania s niekoľkými delami. Do −2 °C stojí, od −2 °C pridá 7 cm za noc, od −5 °C 10 cm a od −8 °C 13 cm.'
   },
+  zabrana: {
+    full: 'Snehové mosty', cls: 'trvalá protilavínová ochrana v odtrhovom pásme',
+    rows: [
+      ['Kde stoja', 'svahy so sklonom asi 30 až 50 stupňov'],
+      ['Výška', 'bežne 2 až 5 m, podľa najvyššej snehovej pokrývky'],
+      ['Materiál', 'oceľové nosníky zakotvené do skaly, inde pružné siete'],
+      ['Iná ochrana', 'odstrel, usmerňovacie hrádze, les']
+    ],
+    info: [
+      'Mosty stoja v radoch naprieč svahom priamo tam, kde by sa lavína odtrhla. Snehovú vrstvu podopierajú, takže sa nezačne kĺzať, a prípadný malý zosuv zastavia skôr, než naberie rýchlosť.',
+      'Nebezpečenstvo sa v Európe udáva v piatich stupňoch: malé, mierne, zvýšené, veľké a veľmi veľké. Najviac nehôd sa stáva pri treťom stupni, lebo ho ľudia podceňujú.',
+      'Kde sa zábrany neoplatia, sneh sa uvoľňuje riadene: ručne odpálenou náložou, z vrtuľníka alebo zo stožiarov, ktoré odpália zmes plynov na diaľku. Svah je vtedy vždy zavretý.'
+    ],
+    game: 'V hre jedna stavba zastupuje niekoľko radov mostov a v dosahu takmer odstráni riziko odtrhnutia. Napätie v snehu rastie po každom snežení, najviac po fujavici, a za pár dní bez snehu opadne.'
+  },
   svetlo: {
     full: 'Osvetľovací stožiar', cls: 'umelé osvetlenie zjazdovky',
     rows: [
@@ -205,7 +220,7 @@ const TECH = {
   }
 };
 
-const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba', 'bikepark', 'vyhliadka', 'lanpark'];
+const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'zabrana', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba', 'bikepark', 'vyhliadka', 'lanpark'];
 const techName = k => (LIFT_TYPES[k] || BUILDINGS[k] || TECH[k]).name;
 
 /* Skutočná predloha lanovky aj s tým, čo sa na nej zmodernizovalo. */

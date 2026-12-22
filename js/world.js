@@ -124,6 +124,10 @@ const BUILDINGS = {
     name: 'Osvetlenie', cost: 3000, upkeep: 0, radius: 3.2,
     desc: 'Rad stožiarov s reflektormi osvetlí zjazdovky vo svojom okolí. Keď je osvetlená celá trasa od lanovky až dolu, lyžuje sa aj večer do 20:00. Každý večer prevádzky stojí ' + ECON.lightNight + ' €.'
   },
+  zabrana: {
+    name: 'Lavínové zábrany', cost: 6000, upkeep: 0, radius: 2.3, steep: 30,
+    desc: 'Oceľové mosty zakotvené nad zjazdovkou zadržia sneh skôr, než sa odtrhne. V dosahu takmer odstránia riziko lavíny. Patria na strmý svah.'
+  },
   ratrak: {
     name: 'Ratraky', cost: 16000, upkeep: 350,
     desc: 'Garáž so snežným pásovým vozidlom. Upraví každú noc ďalších 50 dielov zjazdoviek. Upravený svah hostí viac baví.'
@@ -347,7 +351,7 @@ function blankState(sd, m) {
     v: 1, seed: sd, mt: m, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
     snow: MOUNTAINS[m].start, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
     marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
-    weather: genWeather(0, null, climate(m)), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj(), md: blankMedals()
+    weather: genWeather(0, null, climate(m)), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj(), md: blankMedals(), av: blankAv()
   };
 }
 

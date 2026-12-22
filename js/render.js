@@ -314,6 +314,15 @@ function drawBuilding(c, type, cx, by, s) {
       c.fillStyle = '#2a3442';
       c.beginPath(); c.ellipse(cx + s * 0.16, by - s * 0.58, s * 0.07, s * 0.12, -0.5, 0, 6.3); c.fill();
       break;
+    case 'zabrana':
+      c.strokeStyle = '#7a4a2a'; c.lineWidth = Math.max(1, s * 0.06);
+      for (const q of [0.62, 0.2]) {
+        c.beginPath();
+        for (let k = 0; k < 4; k++) { const x = cx - s * 0.36 + k * s * 0.24; c.moveTo(x, by - s * q); c.lineTo(x + s * 0.06, by - s * (q + 0.26)); }
+        for (const h of [0.08, 0.16, 0.24]) { c.moveTo(cx - s * 0.42, by - s * (q + h)); c.lineTo(cx + s * 0.44, by - s * (q + h)); }
+        c.stroke();
+      }
+      break;
     case 'svetlo':
       c.fillStyle = SHADE;
       c.beginPath(); c.ellipse(cx + s * 0.14, by - s * 0.02, s * 0.2, s * 0.06, 0.3, 0, 6.3); c.fill();
@@ -573,6 +582,17 @@ function drawPistes(c) {
     p.strokeStyle = 'rgba(238,120,30,0.75)'; p.lineWidth = s * 0.12; p.stroke();
     p.restore();
   }
+  if (!S.su && avBury.some(v => v)) {                // zasypané diely: hrudy snehu z lavíny
+    for (let i = 0; i < N; i++) {
+      if (!avBury[i]) continue;
+      const x = i % W, y = (i - x) / W;
+      for (let q = 0; q < 9; q++) {
+        const px = (x + hash2(i, q, 5)) * s, py = (y + hash2(i, q, 6)) * s, rr = s * (0.08 + 0.12 * hash2(i, q, 7));
+        p.fillStyle = 'rgba(96,118,150,.75)'; p.beginPath(); p.ellipse(px + rr * 0.3, py + rr * 0.35, rr, rr * 0.8, 0, 0, 6.3); p.fill();
+        p.fillStyle = '#f4f8fd'; p.beginPath(); p.ellipse(px, py, rr, rr * 0.75, 0, 0, 6.3); p.fill();
+      }
+    }
+  }
   /* vnútorné rohy: zaoblená výplň a oblúk okraja */
   const arcs = [[], [], []];
   p.beginPath();
@@ -708,7 +728,7 @@ function drawStatic() {
     for (const b of S.buildings) {
       if (b.y !== y) continue;
       if (!MODE3D || b.type === 'parkovisko') drawBuilding(c, b.type, (b.x + 0.5) * s, (b.y + 0.92) * s, s);
-      else if (b.type !== 'delo' && b.type !== 'svetlo') boxShadow(c, (b.x + 0.14) * s, (b.x + 0.86) * s, (b.y + 0.8) * s, s * (b.type === 'hotel' ? 1.1 : 0.6));
+      else if (b.type !== 'delo' && b.type !== 'svetlo' && b.type !== 'zabrana') boxShadow(c, (b.x + 0.14) * s, (b.x + 0.86) * s, (b.y + 0.8) * s, s * (b.type === 'hotel' ? 1.1 : 0.6));
     }
   }
   if (MODE3D) {
@@ -760,6 +780,7 @@ const heatCv = document.createElement('canvas');
 heatCv.width = W; heatCv.height = H;
 const heatCtx = heatCv.getContext('2d'), heatImg = heatCtx.createImageData(W, H);
 const SNOW_STOPS = [[0, 226, 61, 78], [MIN_SNOW, 242, 150, 20], [35, 70, 198, 132], [90, 54, 132, 250]];
+const AV_C = [null, [120, 200, 90], [250, 225, 60], [250, 140, 20], [225, 40, 40], [110, 10, 40]];      // stupne lavínového nebezpečenstva
 const USE_STOPS = [[0, 70, 198, 132], [0.45, 255, 205, 40], [1, 232, 60, 60]];
 const USE_FULL = 1.2;                    // priemerne toľko ľudí na dlaždici je už plno
 const RC = [0, 0, 0];
@@ -781,6 +802,10 @@ function drawHeat(c, s, mode) {
       const sn = coverA[i], li = coverB[i], p = S.piste[i];
       if (sn && li) { RC[0] = 80; RC[1] = 205; RC[2] = 130; } else if (sn) { RC[0] = 70; RC[1] = 170; RC[2] = 255; } else if (li) { RC[0] = 255; RC[1] = 205; RC[2] = 60; } else { RC[0] = 36; RC[1] = 48; RC[2] = 70; }
       a = sn || li ? (p ? 0.82 : 0.3) : p ? 0.5 : 0;
+    } else if (mode === 'aval') {
+      const q = AV_C[avDeg[i]] || AV_C[1];
+      RC[0] = q[0]; RC[1] = q[1]; RC[2] = q[2];
+      a = S.piste[i] ? 0.86 : avDeg[i] > 1 ? 0.42 : 0;
     } else if (mode === 'snow') {
       ramp(SNOW_STOPS, snowDepth(i));
       a = S.piste[i] ? 0.8 : 0.42;
@@ -798,14 +823,27 @@ function drawHeat(c, s, mode) {
   }
   heatCtx.putImageData(heatImg, 0, 0);
   c.save();
-  c.imageSmoothingEnabled = mode !== 'cover'; c.imageSmoothingQuality = 'high';      // pokrytie je po dlaždiciach, ostatné mapy plynulé
+  c.imageSmoothingEnabled = mode !== 'cover' && mode !== 'aval'; c.imageSmoothingQuality = 'high';      // pokrytie je po dlaždiciach, ostatné mapy plynulé
   c.drawImage(heatCv, 0, 0, W * s, H * s);
   c.restore();
 }
 
 /* Dosah snežných diel a stožiarov: vyfarbené dlaždice (zjazdovky sýtejšie) a obrys dosahu každej stavby. */
 const coverA = new Uint8Array(N), coverB = new Uint8Array(N);
-const COVER_C = { delo: '70,170,255', svetlo: '255,205,60' };
+const COVER_C = { delo: '70,170,255', svetlo: '255,205,60', zabrana: '60,200,140' };
+/* Odtrhové miesta nad zjazdovkami: trojuholník je nechránené, krúžok zabezpečené zábranami. */
+function drawAvSrc(c, s) {
+  c.lineWidth = Math.max(1, s * 0.05); c.strokeStyle = 'rgba(14,26,43,.9)';
+  for (const [v, col] of [[1, '#ff7a1a'], [2, '#3cc88c']]) {
+    c.beginPath();
+    for (let i = 0; i < N; i++) {
+      if (avSrc[i] !== v) continue;
+      const x = (i % W + 0.5) * s, y = (Math.floor(i / W) + 0.5) * s, q = s * 0.2;
+      if (v === 1) { c.moveTo(x, y - q); c.lineTo(x + q, y + q * 0.8); c.lineTo(x - q, y + q * 0.8); c.closePath(); } else { c.moveTo(x + q * 0.8, y); c.arc(x, y, q * 0.8, 0, 6.3); }
+    }
+    c.fillStyle = col; c.fill(); c.stroke();
+  }
+}
 function drawCover(c, s, type, ex) {
   coverMask(type, coverA, null, ex);
   const col = COVER_C[type], R = BUILDINGS[type].radius;
@@ -825,6 +863,7 @@ function drawOverlay(c, s, lab, ghost) {
   {
     const bt = tool.kind === 'build' && BUILDINGS[tool.type].radius ? tool.type : tool.kind === 'select' && sel && sel.k === 'b' && BUILDINGS[sel.o.type].radius ? sel.o.type : null;
     if (bt) drawCover(c, s, bt, tool.kind === 'build' && hover && !tileObj[idx(hover.x, hover.y)] ? hover : null);
+    if (!S.su && (bt === 'zabrana' || mapLayer === 'aval')) drawAvSrc(c, s);
   }
   /* náročnosť terénu pri kreslení zjazdoviek */
   if (tool.kind === 'piste') {

@@ -36,6 +36,8 @@ function logMsg(text) {
 notify = (kind, p) => {
   if (kind === 'event') { showEvent(p); return; }
   if (kind === 'evresult') { toast(p.text, p.good > 0 ? 'good' : p.good < 0 ? 'warn' : ''); logMsg(p.text); return; }
+  if (kind === 'avalanche') { avShow(p); return; }
+  if (kind === 'avauto') { toast((p.k ? 'Horská služba odstrelila sneh, svah sa otvorí o 11:00.' : 'Horská služba dnes zavrela ohrozené zjazdovky.'), 'warn'); logMsg(p.k ? 'Odstrel lavíny' : 'Zjazdovky zavreté pre lavíny'); return; }
   if (kind === 'warn') toast(p, 'warn');
   else if (kind === 'info') toast(p);
   else if (kind === 'medal') {
@@ -164,6 +166,7 @@ function buildTools() {
 
 function setTool(it) {
   tool = { kind: it.kind, type: it.type };
+  if (MODE3D && R3.eye && it.kind !== 'select') { sel = null; eyeOff(false); }
   liftStart = null; pendClear();
   for (const b of $('tools').querySelectorAll('.tool')) {
     b.classList.toggle('on', b.dataset.kind === it.kind && (b.dataset.type || '') === (it.type || ''));
@@ -257,6 +260,9 @@ function updateTip(ev) {
   if (mapLayer === 'use') h += ' · priemerne ' + heatUseAt(i).toLocaleString('sk-SK', { maximumFractionDigits: 2 }) + ' ľudí';
   else if (mapLayer === 'mood' && Math.abs(heatMood[i]) >= 0.5) h += ' · nálada ' + (heatMood[i] > 0 ? '+' : '−') + Math.round(Math.abs(heatMood[i]));
   else if (mapLayer === 'cover') { const sn = tileCovered('delo', i), li = tileCovered('svetlo', i); h += ' · ' + (sn && li ? 'delo aj svetlo' : sn ? 'v dosahu dela' : li ? 'osvetlené' : 'bez pokrytia'); }
+  else if (mapLayer === 'aval') h += ' · lavíny ' + Math.max(1, avDeg[i]) + '. stupeň' + (avSrc[i] === 1 ? ', môže sa tu odtrhnúť' : avSrc[i] === 2 ? ', zabezpečené' : '');
+  if (tool.kind === 'build' && tool.type === 'zabrana' && !o && !S.piste[i]) h += ' · zabezpečí ' + dielov(avGain(hover.x, hover.y));
+  if (avBury[i] && S.piste[i]) h += ' · zasypané lavínou';
   tip.textContent = h;
   tip.hidden = false;
   const fr = $('mapframe').getBoundingClientRect();
@@ -281,6 +287,7 @@ function bindMap() {
   cv.addEventListener('pointermove', ev => {
     if (ev.pointerType === 'touch' && !touchMove(ev)) return;
     if (pend) return;                             // vybrané miesto čaká na potvrdenie
+    if (MODE3D && R3.eye) { hover = null; $('tip').hidden = true; return; }
     const t = tileAt(ev);
     hover = t;
     if (t && painting && (tool.kind === 'piste' || tool.kind === 'doze') && lastPaint && (t.x !== lastPaint.x || t.y !== lastPaint.y)) {
@@ -315,7 +322,9 @@ const LEGENDS = {
   mood: ['linear-gradient(90deg,#eb3c3c,rgba(235,60,60,.15) 48%,rgba(60,190,120,.15) 52%,#3cbe78)', ['kazí náladu', 'teší'], [0, 100],
     'Kde dnes hostia náladu strácali a kde získavali. Radosť z jazdy sa ráta zjazdovke, ktorou prešli.'],
   cover: `<div class="lsw"><span><i style="background:#46aaff"></i>zasnežuje delo</span><span><i style="background:#ffcd3c"></i>svieti stožiar</span><span><i style="background:#50cd82"></i>oboje</span><span><i style="background:#243046"></i>zjazdovka bez pokrytia</span></div>
-    <p>Dosah snežných diel a osvetlenia. Zjazdovky sú vyfarbené sýtejšie než okolie.</p>`
+    <p>Dosah snežných diel a osvetlenia. Zjazdovky sú vyfarbené sýtejšie než okolie.</p>`,
+  aval: `<div class="lsw">${AV_N.slice(1).map((n, k) => `<span><i style="background:rgb(${AV_C[k + 1].join()})"></i>${k + 1} ${n}</span>`).join('')}<span><i class="tri"></i>môže sa odtrhnúť</span><span><i style="background:#3cc88c;border-radius:50%"></i>zabezpečené</span></div>
+    <p>Dnešné lavínové nebezpečenstvo. Od 3. stupňa treba zjazdovku zavrieť, odstreliť sneh alebo riskovať.</p>`
 };
 function setLayer(v) {
   mapLayer = v;
@@ -348,8 +357,10 @@ function updateHud() {
   $('h-delta').textContent = 'dnes ' + signed(sumVals(t.inc) - sumVals(t.exp));
   $('h-season').textContent = su ? 'Leto po ' + (S.season - 1) + '. sezóne · deň ' + (su.d + 1) + ' zo ' + SUMMER_DAYS : 'Sezóna ' + S.season + ' · deň ' + (S.day + 1) + ' zo ' + SEASON_DAYS;
   $('h-date').textContent = dateStr(calDay());
-  const snowBtn = document.querySelector('[data-layer="snow"]');
-  if (snowBtn.hidden !== !!su) { snowBtn.hidden = !!su; if (su && mapLayer === 'snow') setLayer(''); }
+  for (const k of ['snow', 'aval']) {
+    const b = document.querySelector(`[data-layer="${k}"]`);
+    if (b.hidden !== !!su) { b.hidden = !!su; if (su && mapLayer === k) setLayer(''); }
+  }
   $('h-pname').textContent = su ? 'Letný lístok' : 'Denný skipas';
   $('h-clock').textContent = clockStr(S.clock);
   $('h-daynote').textContent = su ? (dow <= 1 ? 'víkend' : 'letné prázdniny') : S.day >= 23 && S.day <= 36 ? 'sviatky' : S.day >= 76 && S.day <= 90 ? 'jarné prázdniny' : dow <= 1 ? 'víkend' : 'pracovný deň';
@@ -429,7 +440,7 @@ function liftStatus(l) {
   if (!l.open) return 'zatvorená';
   if (l._broken > 0) return 'porucha do ' + clockStr(S.clock + l._broken);
   if (nightNow && !l._usable) return 'večer stojí, zjazd nie je osvetlený';
-  if (evBlack && !l._acc && NB.some(([dx, dy]) => inMap(l.x2 + dx, l.y2 + dy) && S.piste[idx(l.x2 + dx, l.y2 + dy)])) return 'zavreté pre lavíny';
+  if ((evBlack || S.av.hit.length) && !l._acc && NB.some(([dx, dy]) => inMap(l.x2 + dx, l.y2 + dy) && S.piste[idx(l.x2 + dx, l.y2 + dy)])) return 'zavreté pre lavíny';
   if (!l._routes.length) return 'bez zjazdovky';
   if (!l._usable) return 'zjazd nikam nevedie';
   if (!l._acc) return 'hostia sa k nej nedostanú';
@@ -525,6 +536,10 @@ function guestCard(g) {
     ${g.k ? (g.k === 'bic' ? `<div class="row"><span>Jazdí</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>` : '') : `<div class="row"><span>Lyžuje</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>`}
     ${g.k && g.k !== 'bic' ? '' : `<div class="row"><span>Najradšej má</span><span>${['modré', 'červené', 'čierne'][fav]} zjazdovky</span></div>`}
     <div class="row"><span>Práve</span><span data-live="g-state"></span></div>
+    ${MODE3D ? `<div class="seg two" role="group" aria-label="Pohľad na hosťa">
+      <button type="button" data-act="g-eye" data-v="1" class="${R3.eye === g ? 'on' : ''}" aria-pressed="${R3.eye === g}">Očami hosťa</button>
+      <button type="button" data-act="g-eye" data-v="0" class="${R3.eye === g ? '' : 'on'}" aria-pressed="${R3.eye !== g}">Zhora</button>
+    </div>` : ''}
     <h5>Nálada</h5>
     <div data-live="g-mood" data-html></div>
     <div data-live="g-why" data-html></div>
@@ -539,7 +554,7 @@ function guestCard(g) {
     <div data-live="g-spend" data-html></div>
     <h5>Čo hovorí</h5>
     <div data-live="g-says" data-html></div>
-    <p class="note">Kamera hosťa sleduje, kým mapu neposunieš.</p>
+    ${MODE3D && R3.eye === g ? '<p class="note">Ťahaním sa obzeráš, kolieskom približuješ. Klik na iného hosťa ťa prenesie k nemu.</p>' : '<p class="note">Kamera hosťa sleduje, kým mapu neposunieš.</p>'}
     <div class="btns">
       <button type="button" class="btn" data-act="g-worst">Najnespokojnejší hosť</button>
       <button type="button" class="btn" data-act="g-best">Najspokojnejší hosť</button>
@@ -552,11 +567,39 @@ function villageText() {
   if (!g) return 'plne rozrastená';
   return S.rep >= g.rep ? 'rastie' : 'porastie pri reputácii ' + g.rep;
 }
+/* Pohľad očami hosťa. Voľba sa pamätá: kto si vyberie pohľad zhora, tomu ho ukáže aj pri ďalšom hosťovi. */
+let eyePref = true, eyeSpeed = 0;
+try { eyePref = localStorage.getItem('biela-dolina-pohlad') !== 'zhora'; } catch (e) { /* nič */ }
+function eyeSet(on) {
+  eyePref = on;
+  try { localStorage.setItem('biela-dolina-pohlad', on ? 'oci' : 'zhora'); } catch (e) { /* nič */ }
+  if (on) { if (sel && sel.k === 'g') { eyeOn(sel.o); sheetSet(null); } } else eyeOff(true);
+  panelDirty = true;
+}
+/* Zavolá 3D scéna pri vstupe aj odchode. Zrýchlený čas sa na jazdu spomalí a potom vráti. */
+function eyeUi() {
+  const on = !!R3.eye;
+  $('mapframe').classList.toggle('eye', on);
+  $('eyebar').hidden = !on;
+  hover = null; $('tip').hidden = true; panelDirty = true;
+  if (on) { if (S.speed > 1) { eyeSpeed = S.speed; setSpeed(1); } eyeTick(); } else { if (eyeSpeed && S.speed === 1) setSpeed(eyeSpeed); eyeSpeed = 0; }
+}
+function eyeTick() {
+  if (!MODE3D || !R3.eye) return;
+  const g = R3.eye, n = guestName(g) + ', ' + guestAge(g) + ' rokov', s = guestState(g);
+  if ($('eye-name').textContent !== n) $('eye-name').textContent = n;
+  if ($('eye-state').textContent !== s) $('eye-state').textContent = s;
+}
+function eyeNext() {
+  const a = skiers.filter(k => k !== R3.eye && k._on), b = a.filter(k => k.st === 'ski'), c = b.length ? b : a;
+  if (c.length) selectGuest(c[Math.floor(Math.random() * c.length)]); else toast('Na svahu teraz nikto iný nie je.');
+}
 function selectGuest(g) {
   sel = { k: 'g', o: g };
-  if (MODE3D) { R3.follow = g; if (g._on) focus3D(g._wx, g._wz, 9); }
+  if (MODE3D && eyePref) eyeOn(g);
+  else if (MODE3D) { R3.follow = g; if (g._on) focus3D(g._wx, g._wz, 9); }
   setTab('resort');
-  sheetSet('panel');
+  sheetSet(MODE3D && eyePref ? null : 'panel');
   panelDirty = true;
 }
 /* Zamestnanec na mape: kamera ide za ním a v karte Ľudia sa ukáže jeho kartička. */
@@ -693,6 +736,19 @@ function selCard() {
     <div class="btns"><button type="button" class="btn" data-act="tech">O zariadení</button><button type="button" class="btn" data-act="demolish-sel">Zbúrať</button></div>
   </div>`;
   }
+  if (b.type === 'zabrana') {
+    let n = 0;
+    for (let i = 0; i < N; i++) if (avSrc[i] === 2 && Math.hypot(i % W - b.x, Math.floor(i / W) - b.y) <= B.radius) n++;
+    return `<div class="card">
+    <h4>${esc(B.name)}</h4>
+    <p class="sub">${TECH.zabrana.full}</p>
+    <p class="note">${esc(B.desc)}</p>
+    <div class="row"><span>Dosah</span><span>${Math.round(B.radius * TILE_M)} m</span></div>
+    <div class="row"><span>Zabezpečuje</span><span>${dielov(n)} svahu</span></div>
+    ${n ? '' : '<p class="note">Pod týmto miestom žiadna zjazdovka nevedie, zábrany tu teda nič nechránia.</p>'}
+    <div class="btns"><button type="button" class="btn" data-act="layer-aval">Ukáž mapu Lavíny</button><button type="button" class="btn" data-act="tech">O zariadení</button><button type="button" class="btn" data-act="demolish-sel">Zbúrať</button></div>
+  </div>`;
+  }
   const all = B.radius ? S.buildings.filter(o => o.type === b.type).length : 0;
   return `<div class="card">
     <h4>${esc(B.name)}</h4>
@@ -778,6 +834,7 @@ function panelResort() {
     </div>
     <p class="note">${maintLevel().d}</p>
   </section>
+  ${avSection()}
   ${nightSection()}
   <section><h3>Predpoveď</h3>${fc || `<p class="note">${S.su ? 'Leto sa končí, príde zima.' : 'Sezóna sa končí, sneh sa topí.'}</p>`}</section>
   <section><h3>Zázemie</h3>
@@ -963,6 +1020,60 @@ function scenarioHtml() {
       ${S.sc.done === 'lose' ? '' : scGoals(c)}
     </div></section>`;
 }
+/* ---------- Lavíny ---------- */
+
+let avNews = null;                       // lavína, ktorej okno čaká, kým sadne oblak snehu
+function avShow(r) {
+  if (MODE3D) slide3D(r.path, !!r.blast);
+  if (r.blast) return;
+  const days = r.days === 1 ? 'zajtra večer' : dateStr(calDay() + r.days) + ' večer';
+  if (r.quiet) {
+    const t = 'Lavína spadla na zavretý svah. Nikomu sa nič nestalo' + (r.n ? ', zasypala však ' + dielov(r.n) + ' zjazdovky' : '') + '.';
+    toast(t, 'warn'); logMsg(t);
+    return;
+  }
+  const m = r.path.find(t => S.piste[t]) || r.path[Math.floor(r.path.length / 2)];
+  if (MODE3D && !R3.eye) { R3.follow = null; focus3D(m % W + 0.5, Math.floor(m / W) + 0.5, 13, true); }
+  toast('Lavína!', 'warn');
+  logMsg('Lavína zasypala ' + dielov(r.n) + ' zjazdovky');
+  avNews = { r, days, at: performance.now() + (MODE3D ? 4200 : 600) };
+}
+function avTickUi() {
+  if (!avNews || modalOpen || S.over || performance.now() < avNews.at) return;
+  const { r, days } = avNews;
+  avNews = null;
+  const who = r.people === 0 ? 'Nikto v nej neostal.' : r.people === 1 ? 'Strhla jedného lyžiara. Záchranári ho vyhrabali a je v poriadku.' : 'Strhla ' + r.people + (r.people < 5 ? ' lyžiarov.' : ' lyžiarov.') + ' Záchranári ich vyhrabali a všetci sú v poriadku.';
+  showModal(`<p class="eyebrow">${dateStr(calDay())} · ${clockStr(S.clock)}</p>
+    <h2 id="modal-title">Spadla lavína</h2>
+    <p>Sneh sa odtrhol na svahu, ktorý ostal otvorený. ${who}</p>
+    <div>
+      <div class="row"><span>Zasypané</span><span>${dielov(r.n)} zjazdoviek</span></div>
+      <div class="row"><span>Odpratané</span><span>${days}</span></div>
+      <div class="row"><span>Pokuta</span><span class="neg">${signed(-r.fine)}</span></div>
+      <div class="row"><span>Reputácia</span><span class="neg">${(Math.round(r.rep * 10) / 10).toLocaleString('sk-SK').replace('-', '−')}</span></div>
+    </div>
+    <p class="note">Viac ratrakov odprace svah skôr. Zábrany nad zjazdovkou takejto lavíne zabránia.</p>
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Pokračovať</button><button type="button" class="btn" data-m="avtool">Postaviť zábrany</button></div>`);
+}
+const AV_AUTO = [['Pýtať sa', 'Keď hrozí tretí alebo vyšší stupeň, hra sa ráno zastaví a rozhodneš ty.'], ['Zavrieť', 'Ohrozené zjazdovky zavrie horská služba sama a hra sa nezastaví.'], ['Odstreliť', 'Horská služba dá ráno sneh odstreliť a svah otvorí o 11:00. Keď na to nie sú peniaze, zjazdovky zavrie.']];
+function avSection() {
+  if (S.su) return '';
+  const A = avState(), n = S.buildings.filter(b => b.type === 'zabrana').length;
+  if (!A.src && !A.safe && !S.av.hit.length) return '';
+  const hit = S.av.hit.reduce((a, h) => a + h.t.length, 0);
+  return `<section><h3>Lavíny</h3>
+    <div class="row"><span>Dnešný stupeň</span><span class="${A.top >= 3 ? 'neg' : ''}">${Math.max(1, A.top)} z 5, ${AV_N[Math.max(1, A.top)]}</span></div>
+    ${A.bad ? `<div class="row"><span>${evBlack ? 'Zavreté' : 'Ohrozené'}</span><span>${dielov(A.bad)} zjazdoviek</span></div>` : ''}
+    ${hit ? `<div class="row"><span>Zasypané</span><span>${dielov(hit)} zjazdoviek</span></div>` : ''}
+    <div class="row"><span>Zabezpečené svahy</span><span>${A.safe} z ${A.src + A.safe} dielov</span></div>
+    <div class="seg" role="group" aria-label="Čo robiť pri lavínovom nebezpečenstve">
+      ${AV_AUTO.map((a, k) => `<button type="button" data-act="av-auto" data-v="${k}" class="${k === S.av.auto ? 'on' : ''}" aria-pressed="${k === S.av.auto}">${a[0]}</button>`).join('')}
+    </div>
+    <p class="note">${AV_AUTO[S.av.auto][1]}${n ? '' : ' Nebezpečenstvo natrvalo znížia lavínové zábrany.'}</p>
+    <div class="btns"><button type="button" class="btn" data-act="layer-aval">Ukáž mapu Lavíny</button></div>
+  </section>`;
+}
+
 /* Medaily hory: got = [0 alebo 1 za bronz, striebro, zlato] */
 const medalDisc = (i, on) => `<i class="medal m${i}${on ? ' on' : ''}"></i>`;
 const medalRow = got => `<span class="medals" role="img" aria-label="${got.some(Boolean) ? 'Získané medaily: ' + MEDAL_N.filter((n, i) => got[i]).join(', ').toLowerCase() : 'Zatiaľ bez medaily'}">${[0, 1, 2].map(i => medalDisc(i, got[i])).join('')}</span>`;
@@ -1280,11 +1391,20 @@ function panelAction(act, el) {
     case 'layer-cover':
       setLayer(mapLayer === 'cover' ? '' : 'cover');
       break;
+    case 'layer-aval':
+      setLayer(mapLayer === 'aval' ? '' : 'aval');
+      break;
+    case 'av-auto':
+      S.av.auto = Number(el.dataset.v); panelDirty = true; saveLocal();
+      break;
     case 'food-level':
       if (sel && sel.k === 'b') setFoodLevel(sel.o, Number(el.dataset.v));
       break;
     case 'toggle-b':
       if (sel && sel.k === 'b') setBuildingOpen(sel.o, !!sel.o.off);
+      break;
+    case 'g-eye':
+      eyeSet(el.dataset.v === '1');
       break;
     case 'g-worst':
       extremeGuest(-1);
@@ -1381,8 +1501,10 @@ function showHelp() {
       <li><span><b>Zjazdovky kresli ťahaním.</b> Musia viesť od hornej stanice stále dolu, až k dedine alebo k dolnej stanici niektorej lanovky.</span></li>
       <li><span><b>Lanovku postavíš dvoma klikmi.</b> Najprv dolná stanica, potom horná. Výkričník na stanici znamená, že od nej nevedie zjazdovka.</span></li>
       <li><span><b>Hostia chcú jesť, požičať si lyže a nečakať v rade.</b> Čo im chýba, nájdeš v karte Hostia.</span></li>
+      ${MODE3D ? '<li><span><b>Zajazdi si s hosťami.</b> Klikni na lyžiara a uvidíš svah jeho očami. Ťahaním sa obzeráš, Esc ťa vráti na mapu.</span></li>' : ''}
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
+      <li><span><b>Na strmých svahoch hrozia lavíny.</b> Po silnom snežení sa ráno rozhodneš, či ohrozené zjazdovky zavrieť, odstreliť sneh, alebo riskovať. Mapa Lavíny ukáže nebezpečné miesta a kam patria zábrany.</span></li>
       <li><span><b>Lanovky sa kazia.</b> V karte Stredisko si vyberieš, koľko dáš na údržbu, a nájdeš tam aj predpoveď počasia na tri dni. Klikni na lanovku a môžeš ju aj modernizovať.</span></li>
       <li><span><b>Väčšiemu stredisku pomôžu ľudia.</b> V karte Ľudia vyberieš z uchádzačov na päť miest. V malom stredisku sa ich mzda ešte nevráti.</span></li>
       <li><span><b>V lete sa nemusí zatvárať.</b> Po zime môžeš na dva týždne pustiť sedačku či kabínku turistom a cyklistom. Vyhliadka, lanové centrum a bikepark ich prilákajú viac.</span></li>
@@ -1699,7 +1821,8 @@ function frame(now) {
   lastT = now;
   if (navDirty) rebuildNav();
   if (!modalOpen && S.speed > 0 && !S.over) {
-    let gm = dtR * 1.5 * S.speed;               // 1× = 1,5 hernej minúty za sekundu, deň trvá asi 6 minút
+    let gm = dtR * 1.5 * (avNews ? Math.min(1, S.speed) : S.speed);   // kým padá lavína, čas nebeží rýchlejšie než 1×
+                 // 1× = 1,5 hernej minúty za sekundu, deň trvá asi 6 minút
     while (gm > 1e-6) {
       const st = Math.min(0.25, gm);
       gm -= st;
@@ -1711,7 +1834,7 @@ function frame(now) {
   if (staticDirty) drawStatic();
   draw(dtR);
   sndUpdate(dtR, modalOpen || S.over);
-  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); medalTick(); checkProjFin(); mobTick(); }
+  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); eyeTick(); guideTick(); avTickUi(); scTick(); medalTick(); checkProjFin(); mobTick(); }
   requestAnimationFrame(frame);
 }
 
@@ -1751,6 +1874,7 @@ function bindUi() {
   if (MODE3D) {
     $('mapframe').classList.add('three');
     $('camctl').hidden = false;
+    $('eyebar').addEventListener('click', ev => { const b = ev.target.closest('[data-eye]'); if (!b) return; if (b.dataset.eye === 'next') eyeNext(); else { sel = null; eyeOff(false); } });
     $('camctl').addEventListener('click', ev => { const b = ev.target.closest('[data-cam]'); if (b) cam3D(b.dataset.cam); });
   }
   $('btn-new').addEventListener('click', showNewGame);
@@ -1761,6 +1885,7 @@ function bindUi() {
     if (b.dataset.m === 'new') { closeModal(); freshGame('', S.mt); return; }
     if (b.dataset.m.startsWith('new:')) { closeModal(); freshGame(b.dataset.m.slice(4)); return; }
     if (b.dataset.m === 'scen') { showNewGame(); return; }
+    if (b.dataset.m === 'avtool') { closeModal(); if (compact()) sheetSet(null); setTool(toolByKind('build', 'zabrana')); return; }
     if (b.dataset.m === 'mts') { showMountains(); return; }
     if (b.dataset.m === 'mtnew') { const y = $('modal-card').scrollTop; mtPick = null; showMountains(); $('modal-card').scrollTop = y; return; }
     if (b.dataset.m.startsWith('mt:')) { const id = b.dataset.m.slice(3), m = mtPick && mtPick[id]; closeModal(); freshGame('', id, m ? m.sd : 0); return; }
@@ -1784,7 +1909,7 @@ function bindUi() {
     if (modalOpen) return;
     if ((ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); doUndo(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); setSpeed(S.speed > 0 ? 0 : lastSpeed); }
-    else if (ev.key === 'Escape') { if ($('hud').classList.contains('open') || $('hud').classList.contains('sp')) hudOpen(false); else cancelTool(); }
+    else if (ev.key === 'Escape') { if ($('hud').classList.contains('open') || $('hud').classList.contains('sp')) hudOpen(false); else if (MODE3D && R3.eye) { sel = null; eyeOff(false); } else cancelTool(); }
     else if (ev.key >= '1' && ev.key <= '5') setSpeed(SPEEDS[Number(ev.key) - 1]);
   });
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('mapwrap'));
