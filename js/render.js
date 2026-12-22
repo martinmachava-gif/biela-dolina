@@ -549,7 +549,8 @@ function drawPistes(c) {
   p.globalCompositeOperation = 'source-over'; p.globalAlpha = 1;
   c.drawImage(pcv, 0, 0);
 
-  /* stopa ratraku po spádnici; neupravené diely majú hrbole */
+  /* stopa ratraku po spádnici; neupravené diely majú hrbole (v 3D ich kreslí shader snehu) */
+  if (MODE3D) return;
   const gq = RS ? RS.groomQ : 1;
   c.lineCap = 'round'; c.lineWidth = Math.max(1, s * 0.028);
   const cord = new Path2D(), bump = new Path2D();
