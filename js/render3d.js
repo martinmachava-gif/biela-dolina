@@ -36,6 +36,19 @@ if (MODE3D) (() => {
   const UP = new T.Vector3(0, 1, 0), _e2 = new T.Euler(0, 0, 0, 'YXZ');
   const mat = (x, y, z, sx, sy, sz, rx, ry, rz) => new T.Matrix4().compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0, 'XYZ')), _s.set(sx, sy, sz));
 
+  /* Hmla závisí aj od výšky, aby vedela ležať v údolí. Jej sila (0 až 1) je zabalená vo `fogFar` ako stovky tisícov,
+     lebo tú hodnotu dostáva každý materiál; ďalšiu premennú by bolo treba pridať do všetkých. */
+  T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float fogDepth; varying float vFogY;\n#endif';
+  T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n fogDepth = -mvPosition.z; vFogY = dot(viewMatrix[1].xyz, mvPosition.xyz - viewMatrix[3].xyz);\n#endif';
+  T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float fogDepth; varying float vFogY; uniform float fogNear; uniform float fogFar;\n#endif';
+  T.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+    float vk = floor(fogFar / 1000.0) / 100.0, ff = mod(fogFar, 1000.0);
+    float fogFactor = smoothstep(fogNear, ff, fogDepth);
+    fogFactor = max(fogFactor, vk * (1.0 - smoothstep(0.3, 3.0, vFogY)) * smoothstep(3.0, 26.0, fogDepth));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+  #endif`;
+  const fogPack = (far, valley) => Math.min(999, far) + 1000 * Math.round(clamp(valley, 0, 1) * 100);
+
   /* ---------- Stavebnica modelov ---------- */
 
   function prismGeo() {                         // sedlová strecha: šírka 1 (x), výška 1, hĺbka 1 (z), hrebeň pozdĺž z
@@ -108,8 +121,26 @@ if (MODE3D) (() => {
       wm.box(0, w * 0.2, h * 0.4, 0.012, x + w * 0.26, h * 0.56, z + d / 2 + 0.004);
       wm.box(0, 0.012, h * 0.4, d * 0.22, x + w / 2 + 0.004, h * 0.56, z);
       wm.box(0, 0.012, h * 0.4, d * 0.22, x - w / 2 - 0.004, h * 0.56, z);
+      const fc = wall === '#8a5a3a' ? '#e2c9a0' : '#ffffff';
+      for (const sx of [-1, 1]) { frame(m, w * 0.2, h * 0.4, x + sx * w * 0.26, h * 0.56, z + d / 2 + 0.008, fc, 0); frame(m, d * 0.22, h * 0.4, x + sx * (w / 2 + 0.008), h * 0.56, z, fc, sx); }
     }
+    /* odkvap leží na okraji strechy, cencúle visia z neho */
+    for (const sx of [-1, 1]) { m.box(SNOW, 0.03, 0.022, d + 0.09, x + sx * (w / 2 + 0.036), h + 0.012, z); icicles(m, x + sx * (w / 2 + 0.046), h + 0.004, z, d + 0.04, Math.round(w * 100) + sx); }
     return rh;
+  }
+  /* cencúle pod odkvapom pozdĺž z */
+  function icicles(m, x, y, z, d, k) {
+    const n = Math.max(3, Math.round(d / 0.075));
+    for (let q = 0; q < n; q++) {
+      const h = (0.025 + 0.05 * hash2(q, k, 17)), zz = z - d / 2 + (q + 0.5) * d / n + (hash2(q, k, 19) - 0.5) * 0.03;
+      if (hash2(q, k, 23) > 0.2) m.add(G.cone5, '#cfe6f8', mat(x, y - h / 2, zz, 0.008, h, 0.008, Math.PI));
+    }
+  }
+  /* rám s krížom okolo okna na stene kolmej na z (side = 0) alebo na x (side = ±1) */
+  function frame(m, w, h, x, y, z, col, side) {
+    const t = 0.013, b = (ww, hh, dx, dy) => (side ? m.box(col, 0.016, hh, ww, x, y + dy, z + dx) : m.box(col, ww, hh, 0.016, x + dx, y + dy, z));
+    b(w + t, t, 0, h / 2); b(w + t * 2.4, t * 1.3, 0, -h / 2); b(t, h, -w / 2, 0); b(t, h, w / 2, 0); b(t * 0.6, h, 0, 0);
+    if (side) m.box(SNOW, 0.026, 0.011, w + t * 2, x, y - h / 2 + 0.012, z); else m.box(SNOW, w + t * 2, 0.011, 0.028, x, y - h / 2 + 0.012, z + 0.006 * Math.sign(z || 1));
   }
   function chimney(m, x, y, z, out) {
     m.box('#5c4b45', 0.08, 0.2, 0.08, x, y + 0.1, z);
@@ -129,6 +160,7 @@ if (MODE3D) (() => {
         wm.box(0, 0.38, 0.11, 0.012, 0, 0.19, 0.254);                          // výdajné okno
         m.box('#7a5332', 0.44, 0.02, 0.07, 0, 0.125, 0.285);                   // pult
         for (let q = 0; q < 5; q++) m.box(q % 2 ? '#ffffff' : '#d93a2b', 0.1, 0.012, 0.15, -0.2 + q * 0.1, 0.275, 0.31, 0, 0.4);   // markíza
+        m.box(SNOW, 0.5, 0.01, 0.05, 0, 0.306, 0.262, 0, 0.4);
         m.cyl('#8a8f98', 0.012, 0.16, -0.26, 0.08, 0.32); m.cyl('#d93a2b', 0.08, 0.012, -0.26, 0.165, 0.32);   // stolík
         break;
       }
@@ -137,6 +169,7 @@ if (MODE3D) (() => {
         for (let q = 1; q < 4; q++) m.box('#6b4329', 0.785, 0.012, 0.565, 0, q * 0.085, -0.06);    // zrubové trámy
         m.box('#3a241a', 0.14, 0.24, 0.012, 0, 0.12, 0.226);
         m.box('#6b4329', 0.5, 0.02, 0.16, 0, 0.02, 0.33);                      // terasa
+        for (const sx of [-0.17, 0.17]) { m.box('#8a5a3a', 0.12, 0.01, 0.045, sx, 0.085, 0.33); m.box('#5a3a2a', 0.02, 0.06, 0.03, sx, 0.05, 0.33); m.box('#8a5a3a', 0.12, 0.008, 0.02, sx, 0.05, 0.372); }   // stoly s lavicami
         chimney(m, 0.2, 0.34 + rh * 0.45, -0.16, smoke);
         break;
       }
@@ -164,10 +197,15 @@ if (MODE3D) (() => {
             wm.box(0, 0.13, 0.14, 0.012, -0.24 + q * 0.24, 0.2 + r * 0.27, -d / 2 - 0.004);
           }
           for (let q = 0; q < 2; q++) { wm.box(0, 0.012, 0.14, 0.13, w / 2 + 0.004, 0.2 + r * 0.27, -0.14 + q * 0.28); wm.box(0, 0.012, 0.14, 0.13, -w / 2 - 0.004, 0.2 + r * 0.27, -0.14 + q * 0.28); }
+          for (let q = 0; q < 3; q++) if (!(r === 0 && q === 1)) frame(m, 0.13, 0.14, -0.24 + q * 0.24, 0.2 + r * 0.27, d / 2 + 0.008, '#ffffff', 0);
+          for (let q = 0; q < 2; q++) for (const sx of [-1, 1]) frame(m, 0.13, 0.14, sx * (w / 2 + 0.008), 0.2 + r * 0.27, -0.14 + q * 0.28, '#ffffff', sx);
+          if (r) m.box(SNOW, w, 0.014, 0.03, 0, 0.171 + r * 0.27, d / 2 + 0.07);                       // sneh na zábradlí
           if (r) { m.box('#7a5a42', w, 0.02, 0.07, 0, 0.11 + r * 0.27, d / 2 + 0.035); m.box('#7a5a42', w, 0.05, 0.012, 0, 0.14 + r * 0.27, d / 2 + 0.07); }
         }
         m.box('#5a3a2a', 0.16, 0.22, 0.012, 0, 0.11, d / 2 + 0.004);
         m.box('#a3362e', 0.3, 0.02, 0.14, 0, 0.26, d / 2 + 0.07);              // strieška nad vchodom
+        m.box(SNOW, 0.29, 0.02, 0.13, 0, 0.278, d / 2 + 0.07);
+        for (const sx of [-1, 1]) { icicles(m, sx * (w / 2 + 0.05), h + 0.002, 0, d, 50 + sx); m.cyl('#5a4030', 0.02, 0.05, sx * 0.13, 0.025, d / 2 + 0.05); m.cone('#2a5a43', 0.035, 0.12, sx * 0.13, 0.05, d / 2 + 0.05); }   // stromčeky pri vchode
         chimney(m, 0.22, h + 0.12, -0.08, smoke);
         break;
       }
@@ -260,46 +298,83 @@ if (MODE3D) (() => {
     return (models[key] = { body: m.geo(), win: wm.geo() });
   }
 
-  function treeGeo(snowy) {
-    const m = new Mdl();
-    const c5 = (col, r, h, y) => m.add(G.cone5, col, mat(0, y + h / 2, 0, r, h, r));
-    m.box('#5a4030', 0.07, 0.22, 0.07, 0, 0.11, 0);
-    for (const [b, a, r] of [[0.12, 0.6, 0.36], [0.36, 0.82, 0.28], [0.6, 1, 0.19]]) {
-      c5('#24503c', r, a - b, b);
-      if (snowy) c5(SNOW, r * 0.8, (a - b) * 0.78, b + (a - b) * 0.24);
+  /* Strom z poschodí vetiev: okraj je zubatý a tmavý, sneh leží navrchu a k okraju sa stráca.
+     Druhy: 0 štíhly smrek, 1 košatá jedľa, 2 opadaný smrekovec. */
+  function treeGeo(kind, snowy) {
+    const P = [], Nn = [], C = [], SD = 8, mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    const snow = [0.93, 0.955, 0.99], dark = [[0.075, 0.2, 0.15], [0.085, 0.235, 0.16], [0.36, 0.28, 0.21]][kind], light = [[0.15, 0.34, 0.25], [0.17, 0.39, 0.25], [0.5, 0.4, 0.3]][kind];
+    const put = (v, n, c) => { P.push(v[0], v[1], v[2]); Nn.push(n[0], n[1], n[2]); C.push(c[0], c[1], c[2]); };
+    const tier = (y0, y1, r, q) => {
+      const ring = (f, y, jag, sn) => Array.from({ length: SD }, (_, i) => {
+        const h = hash2(i, q, 11 + kind * 7), h2 = hash2(i, q, 31 + kind * 7), an = (i + q * 0.5 + (h2 - 0.5) * 0.35) / SD * Math.PI * 2, tip = i % 2 ? 1 - 0.5 * jag : 1, rr = r * f * tip * (1 + (h - 0.5) * jag * 0.4);
+        const cover = snowy ? clamp(sn + (h2 - 0.5) * 0.45, 0, 1) : 0;
+        return { v: [Math.sin(an) * rr, y + (1 - tip) * 0.09 + (h - 0.5) * jag * 0.05, Math.cos(an) * rr], n: [Math.sin(an) * 0.8, 0.6, Math.cos(an) * 0.8], c: mixc(mixc(dark, light, 0.35 + f * 0.5 * h), snow, cover) };
+      });
+      const lo = ring(1, y0, 0.55, -0.05), mid = ring(0.6, lerp(y0, y1, 0.4), 0.42, 0.5), top = [0, y1, 0], tn = [0, 1, 0], tc = mixc(light, snow, snowy ? 0.9 : 0);
+      for (let i = 0; i < SD; i++) {
+        const j = (i + 1) % SD;
+        for (const o of [lo[i], lo[j], mid[i], mid[i], lo[j], mid[j]]) put(o.v, o.n, o.c);
+        put(mid[i].v, mid[i].n, mid[i].c); put(mid[j].v, mid[j].n, mid[j].c); put(top, tn, tc);
+      }
+    };
+    const tw = [0.03, 0.04, 0.03][kind], th = kind === 2 ? 1.1 : 0.24, tc = kind === 2 ? [0.36, 0.28, 0.21] : [0.33, 0.25, 0.19];
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * Math.PI / 2, a1 = a0 + Math.PI / 2, A = [Math.sin(a0) * tw, 0, Math.cos(a0) * tw], B = [Math.sin(a1) * tw, 0, Math.cos(a1) * tw], k = kind === 2 ? 0.3 : 1, D = [A[0] * k, th, A[2] * k], E = [B[0] * k, th, B[2] * k], n = [Math.sin(a0 + 0.78), 0, Math.cos(a0 + 0.78)];
+      for (const v of [A, B, D, D, B, E]) put(v, n, tc);
     }
-    return m.geo();
+    const T3 = kind === 0 ? [[0.12, 0.52, 0.27], [0.33, 0.72, 0.225], [0.55, 0.92, 0.165], [0.77, 1.12, 0.1]]
+      : kind === 1 ? [[0.1, 0.55, 0.37], [0.35, 0.8, 0.285], [0.62, 1.02, 0.18]] : [];
+    /* smrekovec v zime nemá ihličie: len kmeň a tenké vetvy v závitnici */
+    if (kind === 2) for (let q = 0; q < 17; q++) {
+      const y = 0.28 + q * 0.045, an = q * 2.4, L = 0.27 * (1.12 - y), sx = Math.sin(an), cz = Math.cos(an), e = 0.016, tip = [sx * L, y - 0.03 + L * 0.12, cz * L], c0 = mixc(dark, snow, snowy ? 0.12 : 0), c1 = mixc(light, snow, snowy ? 0.5 : 0);
+      const A = [cz * e, y, -sx * e], B = [-cz * e, y, sx * e], D = [0, y + e * 1.8, 0];
+      for (const [a, b, n] of [[A, D, [cz, 0.7, -sx]], [D, B, [-cz, 0.7, sx]], [B, A, [0, -1, 0]]]) { put(a, n, c0); put(b, n, c0); put(tip, n, c1); }
+    }
+    T3.forEach(([y0, y1, r], q) => tier(y0, y1, r, q));
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(Nn, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    return g;
   }
+  /* Skala: zaoblený balvan s hranami, sneh leží na plochách obrátených hore. */
   function rockGeo(snowy) {
-    const src = new T.IcosahedronGeometry(1, 0), g = src.index ? src.toNonIndexed() : src;
+    const src = new T.IcosahedronGeometry(1, 1), g = src.index ? src.toNonIndexed() : src, pa = g.attributes.position, col = [];
+    for (let i = 0; i < pa.count; i++) {
+      const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = 0.78 + 0.44 * hash2(Math.round(x * 40), Math.round(y * 40) + Math.round(z * 40) * 7, 5);
+      pa.setXYZ(i, x * k, Math.max(-0.4, y * k * (y > 0 ? 0.92 : 0.6)), z * k);
+    }
     g.computeVertexNormals();
-    const pa = g.attributes.position, col = [];
     for (let i = 0; i < pa.count; i += 3) {
-      const ny = g.attributes.normal.getY(i), top = snowy && ny > 0.45, v = 0.42 + 0.2 * (ny + 1) / 2 + 0.08 * ((i * 7) % 5) / 5;
-      for (let k = 0; k < 3; k++) col.push(top ? 0.96 : v, top ? 0.97 : v * 1.02, top ? 0.99 : v * 1.12);
+      const ny = g.attributes.normal.getY(i), sn = snowy ? clamp((ny - 0.42) * 4, 0, 1) : 0, v = 0.4 + 0.1 * (ny + 1) + 0.1 * hash2(i, 3, 9);
+      for (let k = 0; k < 3; k++) col.push(lerp(v * 1.02, 0.94, sn), lerp(v, 0.96, sn), lerp(v * 1.03, 0.99, sn));
     }
     g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    g.translate(0, 0.55, 0);
     return g;
   }
   /* Lyžiar pozerá k +z. Bunda je biela, farbu jej dá každý hosť zvlášť. */
   function skierGeos() {
-    const b = new Mdl(), g = new Mdl();
-    b.box('#ffffff', 0.07, 0.085, 0.045, 0, 0.14, 0, 0, 0.12);
-    b.box('#ffffff', 0.022, 0.075, 0.024, -0.047, 0.135, 0.012, 0, -0.5, 0.2);
-    b.box('#ffffff', 0.022, 0.075, 0.024, 0.047, 0.135, 0.012, 0, -0.5, -0.2);
+    const b = new Mdl(), g = new Mdl(), h = new Mdl(), t = new Mdl();
+    const cyl = (m, col, rx, hh, rz, x, y, z, ax, az) => m.add(G.cyl, col, mat(x, y, z, rx, hh, rz, ax, 0, az));
+    cyl(b, '#ffffff', 0.036, 0.075, 0.025, 0, 0.146, 0.001, 0.12);                // hruď
+    cyl(b, '#ececec', 0.032, 0.022, 0.024, 0, 0.106, -0.004, 0.12);              // lem bundy
+    cyl(b, '#ffffff', 0.018, 0.016, 0.018, 0, 0.187, 0.005);                     // golier
     for (const sx of [-1, 1]) {
+      cyl(b, '#ffffff', 0.0125, 0.05, 0.013, sx * 0.043, 0.158, 0.006, -0.35, sx * 0.3);     // rameno
+      cyl(b, '#ffffff', 0.0105, 0.05, 0.011, sx * 0.054, 0.127, 0.03, -1.0, sx * 0.12);      // predlaktie
       g.box('#1d2530', 0.018, 0.006, 0.25, sx * 0.022, 0.004, 0.02);           // lyža
       g.box('#d93a2b', 0.018, 0.007, 0.03, sx * 0.022, 0.006, 0.14);           // špička
-      g.box('#2a2f3a', 0.024, 0.022, 0.042, sx * 0.022, 0.018, 0);             // lyžiarka
-      g.box('#2c3442', 0.026, 0.075, 0.03, sx * 0.022, 0.064, -0.004, 0, 0.1);  // noha
-      g.box('#aab3c0', 0.005, 0.12, 0.005, sx * 0.064, 0.07, 0.03, 0, -0.35);  // palica
-      g.box('#1d2530', 0.014, 0.014, 0.016, sx * 0.058, 0.115, 0.05);          // rukavica
+      g.box('#2a2f3a', 0.024, 0.024, 0.044, sx * 0.022, 0.019, 0);             // lyžiarka
+      cyl(t, '#ffffff', 0.0135, 0.045, 0.015, sx * 0.021, 0.05, 0.006, -0.22);  // lýtko
+      cyl(t, '#ffffff', 0.016, 0.045, 0.018, sx * 0.019, 0.085, 0.004, 0.3);   // stehno
+      g.box('#aab3c0', 0.004, 0.12, 0.004, sx * 0.066, 0.066, 0.03, 0, -0.35);  // palica
+      g.cyl('#39424f', 0.009, 0.003, sx * 0.066, 0.018, 0.047);                // tanierik
+      g.sph('#1d2530', 0.0095, sx * 0.058, 0.115, 0.052);                      // rukavica
     }
-    g.sph('#e8b999', 0.026, 0, 0.212, 0.008);
-    g.sph('#232a36', 0.031, 0, 0.221, 0.002, 0.85);
-    g.box('#ff9a1f', 0.044, 0.013, 0.012, 0, 0.214, 0.03);                      // okuliare
-    return { body: b.geo(), gear: g.geo() };
+    g.sph('#e8b999', 0.024, 0, 0.211, 0.008);
+    h.sph('#ffffff', 0.0295, 0, 0.222, 0.001, 0.92);                            // prilba
+    h.box('#ffffff', 0.03, 0.006, 0.012, 0, 0.228, 0.028);
+    g.box('#1d2530', 0.046, 0.016, 0.01, 0, 0.215, 0.0255);                     // rám okuliarov
+    g.box('#ff9a1f', 0.038, 0.011, 0.008, 0, 0.215, 0.03);
+    return { body: b.geo(), gear: g.geo(), helmet: h.geo(), pants: t.geo() };
   }
   function carGeo() {
     const m = new Mdl();
@@ -444,7 +519,7 @@ if (MODE3D) (() => {
   const HLN = 4;
   const snowU = {
     uGrain: { value: grainN }, uCord: { value: cordTex }, uRough: { value: roughTex }, uTrack: { value: trackRT.texture }, uWarm: { value: warmTex },
-    uSun: { value: new T.Vector3(0, 1, 0) }, uSunK: { value: 1 }, uWarmK: { value: 0 }, uHeadK: { value: 0 },
+    uSun: { value: new T.Vector3(0, 1, 0) }, uSunK: { value: 1 }, uBlow: { value: new T.Vector2() }, uWarmK: { value: 0 }, uHeadK: { value: 0 },
     uMap: { value: new T.Vector2(W, H) }, uTpx: { value: 1 / TKP }, uHead: { value: Array.from({ length: HLN }, () => new T.Vector4(-99, -99, 0, 1)) }
   };
   function snowShade(m, inner) {
@@ -456,7 +531,7 @@ if (MODE3D) (() => {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWp = position; vWn = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vWp; varying vec3 vWn;
-        uniform sampler2D uGrain; uniform vec3 uSun; uniform float uSunK;
+        uniform sampler2D uGrain; uniform vec3 uSun; uniform float uSunK; uniform vec2 uBlow;
         uniform sampler2D uCord; uniform sampler2D uRough; uniform sampler2D uTrack; uniform sampler2D uWarm;
         uniform float uWarmK; uniform float uHeadK; uniform vec2 uMap; uniform float uTpx; uniform vec4 uHead[${HLN}];
         float sHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
@@ -498,6 +573,12 @@ if (MODE3D) (() => {
           float rel = dot(n, uSun) - dot(vec3(0.0, 0.958, 0.287), uSun);
           float k = clamp(1.0 + rel * 0.62 * uSunK, 0.66, 1.1) - dark;
           diffuseColor.rgb *= k * mix(vec3(0.9, 0.95, 1.05), vec3(1.0), clamp((k - 0.7) / 0.28, 0.0, 1.0));
+          /* fujavica ženie sneh po zemi v pásoch */
+          if (uBlow.y > 0.0) {
+            vec2 w = vec2(p.x * 0.05 - uBlow.x * 0.05, p.y * 0.22 - p.x * 0.05);
+            float bl = texture2D(uGrain, w).z * 0.65 + texture2D(uGrain, w * vec2(2.3, 2.9) + 0.4).z * 0.35;
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(1.18), smoothstep(0.46, 0.66, bl) * min(uBlow.y, 0.8));
+          }
           /* trblietanie kryštálikov */
           float sp = step(0.9955, sHash(floor(p * 130.0))) * (1.0 - smoothstep(0.004, 0.014, px));
           diffuseColor.rgb += sp * snowy * 0.3 * uSunK * smoothstep(-0.1, 0.3, rel + 0.12) * diffuse;
@@ -629,15 +710,18 @@ if (MODE3D) (() => {
     scene.add(m);
     return m;
   }
-  const treeGeos = [treeGeo(false), treeGeo(true)], rockGeos = [rockGeo(false), rockGeo(true)];
+  const treeGeos = [false, true].map(sn => [0, 1, 2].map(k => treeGeo(k, sn))), rockGeos = [rockGeo(false), rockGeo(true)];
   const rocks = instanced(rockGeos[1], 1500, false);
   /* Stromy sú po kusoch mapy, aby sa kreslili a tienili len tie, ktoré sú v zábere. */
   const TCH = 11, treeChunks = new Map(), treeBound = new T.Sphere(new T.Vector3(0, 0.5, 0), 12);
-  for (const g of treeGeos) g.boundingSphere = treeBound;
-  function buildTrees(list, geo) {
+  for (const g of treeGeos.flat()) g.boundingSphere = treeBound;
+  function buildTrees(list, geos) {
     const buckets = new Map();
     for (let i = 0; i < list.length; i += 4) {
-      const key = Math.floor((list[i] - OX0) / TCH) + 100 * Math.floor((list[i + 2] - OZ0) / TCH);
+      /* druh stromu sa mení po hájikoch, nie strom od stromu */
+      const x = list[i], z = list[i + 2], h = hash2(Math.round(x * 23), Math.round(z * 23), 83), f = vnoise(x * 0.35, z * 0.35, seed + 611);
+      const kind = h < 0.07 ? 2 : f + (h - 0.5) * 0.5 > 0.5 ? 1 : 0;
+      const key = Math.floor((x - OX0) / TCH) + 100 * Math.floor((z - OZ0) / TCH) + 10000 * kind;
       let b = buckets.get(key);
       if (!b) buckets.set(key, (b = []));
       b.push(i);
@@ -645,6 +729,7 @@ if (MODE3D) (() => {
     let rmax = 4;
     for (const m of treeChunks.values()) m.visible = false;
     for (const [key, arr] of buckets) {
+      const geo = geos[Math.floor(key / 10000)], ck = key % 10000;
       let m = treeChunks.get(key);
       if (!m || m.userData.cap < arr.length) {
         if (m) { scene.remove(m); m.dispose(); }
@@ -657,16 +742,18 @@ if (MODE3D) (() => {
       }
       let cy = 0;
       for (const i of arr) cy += list[i + 1];
-      const cx = OX0 + ((key % 100) + 0.5) * TCH, cz = OZ0 + (Math.floor(key / 100) + 0.5) * TCH;
+      const cx = OX0 + ((ck % 100) + 0.5) * TCH, cz = OZ0 + (Math.floor(ck / 100) + 0.5) * TCH;
       cy /= arr.length;
       m.position.set(cx, cy, cz); m.updateMatrixWorld();
       let n = 0;
       for (const i of arr) {
-        const x = list[i], y = list[i + 1], z = list[i + 2], sz = list[i + 3], h = hash2(Math.round(x * 31), Math.round(z * 31), 77);
+        const x = list[i], y = list[i + 1], z = list[i + 2], h = hash2(Math.round(x * 31), Math.round(z * 31), 77);
+        const sz = list[i + 3] * (0.82 + 0.4 * h) * (1 - 0.4 * clamp((y / HS - 0.5) * 3, 0, 1));      // pri hornej hranici lesa sú stromy nižšie
         _m.compose(_p.set(x - cx, y - 0.03 - cy, z - cz), _q.setFromEuler(_e.set(0, h * 6.28, 0)), _s.set(sz * (0.9 + 0.3 * h), sz, sz * (0.9 + 0.3 * h)));
         m.setMatrixAt(n, _m);
         const v = 0.86 + 0.28 * hash2(Math.round(x * 17), Math.round(z * 17), 79);
-        m.setColorAt(n, _c.setRGB(v, v, v));
+        const wm = (h - 0.5) * 0.09;
+        m.setColorAt(n, _c.setRGB(v * (1 + wm), v, v * (1 - wm)));
         rmax = Math.max(rmax, Math.hypot(x - cx, y - cy, z - cz) + 1.4);
         n++;
       }
@@ -676,7 +763,8 @@ if (MODE3D) (() => {
     treeBound.radius = rmax;
   }
   const SK = skierGeos();
-  const skBody = instanced(SK.body, 1400, true), skGear = instanced(SK.gear, 1400, false);
+  const skBody = instanced(SK.body, 1400, true), skGear = instanced(SK.gear, 1400, false), skHelm = instanced(SK.helmet, 1400, true), skPant = instanced(SK.pants, 1400, true);
+  const HELMETS = ['#20262f', '#f4f6f9', '#20262f', '#d8453a', '#2f6fd0', '#f4f6f9', '#3a4350', '#e9b522', '#8d4bc2'], PANTS = ['#2b3341', '#20252e', '#39465c', '#5a5f68', '#8a7a5e', '#2b3341', '#7d2f36', '#25507c'];
   const cars = instanced(carGeo(), 600, true);
   const cabins = { vlek: instanced(cabinGeo('vlek'), 500, false), sedacka: instanced(cabinGeo('sedacka'), 500, false), kabinka: instanced(cabinGeo('kabinka'), 500, false) };
   const GR = groomerGeo();
@@ -722,11 +810,20 @@ if (MODE3D) (() => {
     scene.add(p);
     return p;
   }
-  const NSNOW = 2600, snowSeed = new Float32Array(NSNOW * 4);
+  const NSNOW = 4200, snowSeed = new Float32Array(NSNOW * 4);
   for (let i = 0; i < NSNOW * 4; i++) snowSeed[i] = Math.random();
   const snowPts = points(NSNOW, new T.PointsMaterial({ size: 0.2, map: dotTex, transparent: true, depthWrite: false, color: '#ffffff', sizeAttenuation: true }));
   for (let i = 0; i < NSNOW * 3; i++) snowPts.geometry.attributes.color.array[i] = 1;
-  const puffPts = points(900, new T.PointsMaterial({ size: 0.42, map: dotTex, transparent: true, depthWrite: false, vertexColors: true, blending: T.AdditiveBlending, sizeAttenuation: true }));
+  const NSTR = 1500, streaks = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, fog: false }));
+  streaks.geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(NSTR * 6), 3));
+  streaks.frustumCulled = false; streaks.visible = false; streaks.renderOrder = 6;
+  scene.add(streaks);
+  /* dym a hmla z diel: obláčik rastie a redne, preto má každý svoju veľkosť a priehľadnosť */
+  const NPUFF = 2400, puffPts = points(NPUFF, new T.PointsMaterial({ size: 1, map: dotTex, transparent: true, depthWrite: false, vertexColors: true, sizeAttenuation: true }));
+  puffPts.geometry.setAttribute('color', new T.BufferAttribute(new Float32Array(NPUFF * 4), 4));
+  puffPts.geometry.setAttribute('aSize', new T.BufferAttribute(new Float32Array(NPUFF), 1));
+  puffPts.renderOrder = 5;
+  puffPts.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('uniform float size;', 'uniform float size; attribute float aSize;').replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;'); };
   const glowPts = points(400, new T.PointsMaterial({ size: 2.2, map: new T.CanvasTexture(glowTex), transparent: true, depthWrite: false, vertexColors: true, blending: T.AdditiveBlending, sizeAttenuation: true, fog: false }));
 
   /* ---------- Stopy lyžiarov a odlietajúci sneh ---------- */
@@ -953,8 +1050,10 @@ if (MODE3D) (() => {
     buildTrees(tl, treeGeos[snowy]);
     let n = 0;
     for (let i = 0; i < inst.rocks.length && n < 1490; i += 4) {
-      const x = inst.rocks[i], z = inst.rocks[i + 1], sz = inst.rocks[i + 2], v = inst.rocks[i + 3];
-      _m.compose(_p.set(x, hW(x, z) - sz * 0.25, z), _q.setFromEuler(_e.set(v * 0.5, v * 6.28, v * 0.4)), _s.set(sz * (0.55 + 0.3 * v), sz * (0.75 + 0.5 * v), sz * 0.6));
+      const x = inst.rocks[i], z = inst.rocks[i + 1], v = inst.rocks[i + 3], cl = vnoise(x * 0.8, z * 0.8, seed + 641);
+      if (cl < 0.4 && v < 0.75) continue;                                       // zoskupia sa do brál a medzi nimi ostane sneh
+      const sz = inst.rocks[i + 2] * (0.55 + 0.75 * cl);
+      _m.compose(_p.set(x, hW(x, z) - sz * 0.12, z), _q.setFromEuler(_e.set((v - 0.5) * 0.35, v * 40, (cl - 0.5) * 0.35)), _s.set(sz * (0.6 + 0.4 * v), sz * (0.55 + 0.5 * cl), sz * (0.85 - 0.3 * v)));
       rocks.setMatrixAt(n++, _m);
     }
     rocks.count = n; rocks.instanceMatrix.needsUpdate = true;
@@ -1210,9 +1309,9 @@ if (MODE3D) (() => {
 
   /* ---------- Svetlo dňa a počasie ---------- */
 
-  const SKY = { sun: [0.72, 0.84, 0.96], cloud: [0.78, 0.82, 0.88], snow: [0.84, 0.87, 0.92], blizzard: [0.86, 0.88, 0.92], fog: [0.87, 0.89, 0.92], rain: [0.5, 0.56, 0.64] };
-  const TINT = { sun: [1, 1, 1], cloud: [0.9, 0.92, 0.96], snow: [0.91, 0.93, 0.97], blizzard: [0.88, 0.9, 0.95], fog: [0.93, 0.94, 0.97], rain: [0.72, 0.76, 0.84] };
-  const FOGR = { sun: [0.9, 20, 2.2, 170], cloud: [0.8, 15, 2, 130], snow: [0.5, 6, 1.7, 60], blizzard: [0.2, 2, 1.5, 18], fog: [0.15, 2, 1.45, 14], rain: [0.5, 8, 1.8, 70] };
+  const SKY = { sun: [0.72, 0.84, 0.96], cloud: [0.78, 0.82, 0.88], snow: [0.84, 0.87, 0.92], blizzard: [0.74, 0.79, 0.87], fog: [0.87, 0.89, 0.92], rain: [0.5, 0.56, 0.64] };
+  const TINT = { sun: [1, 1, 1], cloud: [0.9, 0.92, 0.96], snow: [0.91, 0.93, 0.97], blizzard: [0.78, 0.83, 0.92], fog: [0.93, 0.94, 0.97], rain: [0.72, 0.76, 0.84] };
+  const FOGR = { sun: [0.9, 20, 2.2, 170], cloud: [0.8, 15, 2, 130], snow: [0.5, 6, 1.7, 60], blizzard: [0.2, 1, 1.4, 14], fog: [0.15, 2, 1.45, 14], rain: [0.5, 8, 1.8, 70] };
   let duskNow = 0;
   function updateLight() {
     const w = S.weather.type, sky = SKY[w].slice(), tint = TINT[w].slice();
@@ -1239,7 +1338,10 @@ if (MODE3D) (() => {
     scene.background.setRGB(sky[0], sky[1], sky[2]);
     scene.fog.color.setRGB(sky[0], sky[1], sky[2]);
     const F = FOGR[w], D = camNow.dist;
-    scene.fog.near = D * F[0] + F[1]; scene.fog.far = D * F[2] + F[3];
+    scene.fog.near = D * F[0] + F[1]; 
+    /* ranná inverzia za jasného dňa, inak podľa počasia */
+    const mist = w === 'fog' ? 0.85 : w === 'blizzard' ? 0.35 : w === 'sun' || w === 'cloud' ? 0.6 * clamp((600 - S.clock) / 90, 0, 1) : 0.15;
+    scene.fog.far = fogPack(D * F[2] + F[3], mist);
     matGround.color.setRGB(tint[0], tint[1], tint[2]); matOuter.color.setRGB(tint[0], tint[1], tint[2]);
     snowU.uSun.value.copy(SUN); snowU.uSunK.value = 0.3 + 0.7 * R3.shadowK;
     const br = (tint[0] + tint[1] + tint[2]) / 3;
@@ -1280,48 +1382,63 @@ if (MODE3D) (() => {
 
   function updateParticles(dt) {
     /* sneženie a dážď v kvádri okolo miesta, kam sa kamera pozerá */
-    const w = S.weather.type, cnt = w === 'blizzard' ? NSNOW : w === 'snow' ? 1300 : w === 'rain' ? 1500 : 0;
+    const w = S.weather.type, storm = w === 'blizzard', cnt = storm ? NSNOW : w === 'snow' ? 2600 : 0, scnt = w === 'rain' ? NSTR : storm ? 700 : 0;
+    const size = clamp(camNow.dist * 1.5, 9, 70), hgt = size * 0.55, cy = hW(camNow.tx, camNow.tz), gust = 1 + 0.35 * Math.sin(animT * 0.7) + 0.2 * Math.sin(animT * 1.9);
+    R3.wind = (R3.wind || 0) + dt * (storm ? 0.42 * gust : 0.03); R3.fall = (R3.fall || 0) + dt * (w === 'rain' ? 1.5 : storm ? 0.2 : 0.075);
     snowPts.visible = cnt > 0;
     if (cnt) {
-      const a = snowPts.geometry.attributes.position.array, size = clamp(camNow.dist * 1.5, 9, 70), hgt = size * 0.55;
-      const fall = w === 'rain' ? 2.4 : w === 'blizzard' ? 0.5 : 0.22, wind = w === 'blizzard' ? 0.7 : 0.06, cy = hW(camNow.tx, camNow.tz);
+      const a = snowPts.geometry.attributes.position.array;
       for (let i = 0; i < cnt; i++) {
-        const v = 0.6 + snowSeed[i * 4 + 3] * 0.8;
-        let u = (snowSeed[i * 4] + animT * wind * v * 0.2) % 1, y = (snowSeed[i * 4 + 1] - animT * fall * v * 0.25) % 1;
+        const v = 0.6 + snowSeed[i * 4 + 3] * 0.8, u = (snowSeed[i * 4] + R3.wind * v) % 1;
+        let y = (snowSeed[i * 4 + 1] - R3.fall * v) % 1;
         if (y < 0) y += 1;
         a[i * 3] = camNow.tx + (u - 0.5) * size + Math.sin(animT * 0.8 + i) * 0.06;
-        a[i * 3 + 1] = cy - hgt * 0.15 + y * hgt;
-        a[i * 3 + 2] = camNow.tz + (snowSeed[i * 4 + 2] - 0.5) * size;
+        a[i * 3 + 1] = cy - hgt * 0.15 + y * hgt + (storm ? Math.sin(animT * 2 + i) * 0.05 : 0);
+        a[i * 3 + 2] = camNow.tz + ((snowSeed[i * 4 + 2] + R3.wind * 0.3 * v) % 1 - 0.5) * size;
       }
       snowPts.geometry.attributes.position.needsUpdate = true;
       snowPts.geometry.setDrawRange(0, cnt);
-      snowPts.material.size = size * (w === 'rain' ? 0.0028 : 0.0045);
-      snowPts.material.color.set(w === 'rain' ? '#9db4d2' : '#ffffff');
-      snowPts.material.opacity = w === 'rain' ? 0.6 : 0.9;
+      snowPts.material.size = size * (storm ? 0.0085 : 0.0078);
+      snowPts.material.opacity = 0.95;
     }
+    /* dážď a poryvy snehu: čiary v smere pohybu */
+    streaks.visible = scnt > 0;
+    if (scnt) {
+      const a = streaks.geometry.attributes.position.array, lx = size * (storm ? 0.035 : 0.002), ly = size * (storm ? 0.008 : 0.032);
+      for (let i = 0; i < scnt; i++) {
+        const v = 0.8 + snowSeed[i * 4 + 3] * 0.5, u = (snowSeed[i * 4 + 1] + R3.wind * v * 1.6) % 1;
+        let y = (snowSeed[i * 4 + 2] - R3.fall * v) % 1;
+        if (y < 0) y += 1;
+        const x = camNow.tx + (u - 0.5) * size, yy = cy - hgt * 0.1 + y * hgt * (storm ? 0.6 : 1), z = camNow.tz + (snowSeed[i * 4] - 0.5) * size, k = i * 6;
+        a[k] = x; a[k + 1] = yy; a[k + 2] = z; a[k + 3] = x - lx * v; a[k + 4] = yy + ly * v; a[k + 5] = z - lx * 0.3 * v;
+      }
+      streaks.geometry.attributes.position.needsUpdate = true;
+      streaks.geometry.setDrawRange(0, scnt * 2);
+      streaks.material.color.set(storm ? '#ffffff' : '#7f93b2'); streaks.material.opacity = storm ? 0.4 : 0.75;
+    }
+    snowU.uBlow.value.set(R3.wind * 13, storm ? 0.55 * gust : 0);
     /* dym z komínov a snežné delá */
-    const pa = puffPts.geometry.attributes.position.array, pc = puffPts.geometry.attributes.color.array;
+    const pg = puffPts.geometry.attributes, pa = pg.position.array, pc = pg.color.array, ps = pg.aSize.array;
     let n = 0;
-    const dark = 0.25 + 0.45 * duskNow;
-    for (let i = 0; i < R3.smoke.length && n < 880; i++) {
+    const put = (x, y, z, size, a, v) => { pa[n * 3] = x; pa[n * 3 + 1] = y; pa[n * 3 + 2] = z; pc[n * 4] = v; pc[n * 4 + 1] = v * 1.02; pc[n * 4 + 2] = v * 1.08; pc[n * 4 + 3] = a; ps[n++] = size; };
+    const blow = storm ? 1.6 : 0.5, sv = lerp(0.42, 0.55, duskNow), dv = lerp(1, 0.9, duskNow);
+    for (let i = 0; i < R3.smoke.length && n < 1500; i++) {
       const [x, y, z] = R3.smoke[i];
-      for (let q = 0; q < 5; q++, n++) {
-        const ph = (animT * 0.2 + q * 0.2 + i * 0.37) % 1, f = (1 - ph) * dark;
-        pa[n * 3] = x + ph * 0.5 + 0.05 * Math.sin(animT * 1.3 + q * 2 + i); pa[n * 3 + 1] = y + ph * 0.9; pa[n * 3 + 2] = z + ph * 0.12;
-        pc[n * 3] = f; pc[n * 3 + 1] = f; pc[n * 3 + 2] = f * 1.05;
+      for (let q = 0; q < 12; q++) {
+        const ph = (animT * 0.13 + q / 12 + i * 0.37) % 1, k = Math.sin(animT * 0.9 + q * 2.1 + i) * 0.07 * ph;
+        put(x + ph * ph * blow + k, y + ph * (storm ? 0.45 : 0.95), z + ph * 0.12 + k, 0.2 + ph * 0.95, 0.8 * Math.min(1, ph * 10) * Math.pow(1 - ph, 1.4), sv);
       }
     }
     const cold = S.weather.temp <= -2 && (S.clock < 545 || S.clock > 950);
-    if (cold) for (let i = 0; i < R3.spray.length && n < 880; i++) {
+    if (cold) for (let i = 0; i < R3.spray.length && n < NPUFF - 40; i++) {
       const [x, y, z, ry] = R3.spray[i], sx = Math.sin(ry), cz = Math.cos(ry);
-      for (let q = 0; q < 14 && n < 895; q++, n++) {
-        const ph = (animT * 0.55 + q / 14 + i * 0.13) % 1, f = (1 - ph) * 0.5, sp = (hash2(q, i, 5) - 0.5) * ph * 0.7;
-        pa[n * 3] = x + sx * ph * 1.9 + cz * sp; pa[n * 3 + 1] = y + ph * 1.2 - ph * ph * 1.5; pa[n * 3 + 2] = z + cz * ph * 1.9 - sx * sp;
-        pc[n * 3] = f; pc[n * 3 + 1] = f; pc[n * 3 + 2] = f;
+      for (let q = 0; q < 36; q++) {
+        const ph = (animT * 0.45 + q / 36 + i * 0.13) % 1, sp = (hash2(q, i, 5) - 0.5) * ph * 0.8;
+        put(x + sx * ph * 1.9 + cz * sp, y + ph * 1.2 - ph * ph * 1.5, z + cz * ph * 1.9 - sx * sp, 0.2 + ph * 1.2, 0.95 * (1 - ph), dv);
       }
     }
     puffPts.geometry.setDrawRange(0, n);
-    puffPts.geometry.attributes.position.needsUpdate = true; puffPts.geometry.attributes.color.needsUpdate = true;
+    pg.position.needsUpdate = pg.color.needsUpdate = pg.aSize.needsUpdate = true;
     /* žiara lámp a svetiel ratrakov */
     const ga = glowPts.geometry.attributes.position.array, gc = glowPts.geometry.attributes.color.array;
     n = 0;
@@ -1438,15 +1555,14 @@ if (MODE3D) (() => {
           q.f = R3.frame;
         } else k._tk = { x: k.x, z: k.y, d: k._d || 0, px: null, f: R3.frame };
       }
-      const sc = 0.92 + 0.2 * ((k.ph * 7) % 1);
-      _m.compose(_p.set(x, y, z), _q.setFromEuler(_e2.set(tilt, yaw + turn, roll)), _s.set(sc, sc, sc));
-      skBody.setMatrixAt(n, _m); skGear.setMatrixAt(n, _m);
+      const nm = k.nm || 0, sc = guestAge(k) < 14 ? 0.72 + 0.1 * ((k.ph * 7) % 1) : 0.94 + 0.16 * ((k.ph * 7) % 1), fat = 0.94 + 0.2 * ((k.ph * 13) % 1);      // deti sú menšie
+      _m.compose(_p.set(x, y, z), _q.setFromEuler(_e2.set(tilt, yaw + turn, roll)), _s.set(sc * fat, sc, sc * fat));
+      skBody.setMatrixAt(n, _m); skGear.setMatrixAt(n, _m); skHelm.setMatrixAt(n, _m); skPant.setMatrixAt(n, _m);
+      skHelm.setColorAt(n, _c.set(HELMETS[(nm * 5 + 3) % HELMETS.length])); skPant.setColorAt(n, _c.set(PANTS[(nm * 3 + 1) % PANTS.length]));
       skBody.setColorAt(n, _c.set(JACKETS[k.ci]));
       n++;
     }
-    skBody.count = skGear.count = n;
-    skBody.instanceMatrix.needsUpdate = true; skGear.instanceMatrix.needsUpdate = true;
-    if (n) skBody.instanceColor.needsUpdate = true;
+    for (const m of [skBody, skGear, skHelm, skPant]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (n && m.instanceColor) m.instanceColor.needsUpdate = true; }
     /* značka nad vybraným hosťom */
     const g = sel && sel.k === 'g' ? sel.o : null;
     marker.visible = !!(g && (g._on || (g.st === 'ride' && g.lift && g.lift.type === 'kabinka')));
