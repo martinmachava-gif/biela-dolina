@@ -556,7 +556,7 @@ if (MODE3D) (() => {
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035;
   const matShadow = new T.ShadowMaterial({ color: '#17306c', opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const SUN = new T.Vector3(0.3, 0.7, 0.6).normalize();
-  R3.shadows = true; R3.shadowK = 1; R3.ft = 0.016; R3.fn = 0; R3.lastNow = 0;
+  R3.vx = R3.vy = 0; R3.shadows = true; R3.shadowK = 1; R3.ft = 0.016; R3.fn = 0; R3.lastNow = 0;
   bakeShade = false;
   /* obloha: prechod od obzoru k zenitu, slnko alebo mesiac, v noci hviezdy */
   const skyU = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunDir: { value: new T.Vector3(0, 1, 0) }, sunCol: { value: new T.Color(1, 1, 1) }, sunK: { value: 1 }, starK: { value: 0 } };
@@ -1688,7 +1688,7 @@ if (MODE3D) (() => {
   window.cam3D = function (act) {
     if (act === 'in') cam.dist *= 0.65; else if (act === 'out') cam.dist *= 1.5;
     else if (act === 'left') cam.yaw -= Math.PI / 4; else if (act === 'right') cam.yaw += Math.PI / 4;
-    else if (act === 'home') { Object.assign(cam, HOME); if (peakOn()) { cam.tz = 12.6; cam.dist = 58; } cam.yaw = Math.round(camNow.yaw / (2 * Math.PI)) * 2 * Math.PI; R3.follow = null; }
+    else if (act === 'home') { Object.assign(cam, HOME); if (peakOn()) { cam.tz = 12.6; cam.dist = 58; } if (cv.clientWidth < cv.clientHeight) { cam.pitch = 0.74; cam.dist = Math.max(cam.dist, 56); } cam.yaw = Math.round(camNow.yaw / (2 * Math.PI)) * 2 * Math.PI; R3.follow = null; }
     clampCam();
   };
   window.focus3D = function (x, z, dist) { cam.tx = x; cam.tz = z; if (dist && cam.dist > dist) cam.dist = dist; clampCam(); };
@@ -1717,7 +1717,7 @@ if (MODE3D) (() => {
       if (touches.size === 2) { painting = false; lastPaint = null; drag = null; pinch = null; }
     }
     if (touches.size > 1) return;
-    const rot = ev.button === 2 || ev.button === 1, pan = ev.button === 0 && tool.kind === 'select';
+    const rot = ev.button === 2 || ev.button === 1, pan = ev.button === 0 && (tool.kind === 'select' || (ev.pointerType === 'touch' && (tool.kind === 'build' || tool.kind === 'lift')));
     if (!rot && !pan) return;
     drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, rot, btn: ev.button, moved: false };
     try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* nič */ }
@@ -1741,7 +1741,7 @@ if (MODE3D) (() => {
     }
     if (!drag || drag.id !== ev.pointerId) return;
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-    if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return;
+    if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < (ev.pointerType === 'touch' ? TAP_PX : 5)) return;
     drag.moved = true; drag.x = ev.clientX; drag.y = ev.clientY;
     if (drag.rot) { cam.yaw -= dx * 0.006; cam.pitch += dy * 0.005; clampCam(); }
     else panBy(dx, dy);
@@ -1754,7 +1754,7 @@ if (MODE3D) (() => {
     drag = null;
     if (d.moved || ev.type !== 'pointerup') return;
     if (d.btn === 2) cancelTool();
-    else if (d.btn === 0) selectAt3D(ev);
+    else if (d.btn === 0 && tool.kind === 'select') selectAt3D(ev);
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
@@ -1789,7 +1789,11 @@ if (MODE3D) (() => {
     y = Math.max(y, hW(x, z) + 0.35);
     camera.position.set(x, y, z);
     camera.near = Math.max(0.05, camNow.dist * 0.02); camera.far = 700;
-    camera.updateProjectionMatrix();
+    /* vysunutá karta na telefóne zakryje časť mapy: stred záberu sa posunie do voľnej časti */
+    const vs = viewShift(), vw = cv.clientWidth, vh = cv.clientHeight;
+    R3.vx += (vs.x - R3.vx) * a; R3.vy += (vs.y - R3.vy) * a;
+    if (vw > 0 && Math.abs(R3.vx) + Math.abs(R3.vy) > 0.5) camera.setViewOffset(vw, vh, R3.vx, R3.vy, vw, vh);
+    else { if (camera.view) { camera.view = null; camera.aspect = vw / vh || 1; } camera.updateProjectionMatrix(); }
     camera.lookAt(camNow.tx, ty, camNow.tz);
     camera.updateMatrixWorld();
   }
@@ -2304,7 +2308,7 @@ if (MODE3D) (() => {
     if (R3.label && hover) {
       const el = document.getElementById('maplabel'), x = hover.x + 0.5, z = hover.y + 0.5;
       _v.set(x, hW(x, z) + 0.9, z).project(camera);
-      el.style.left = ((_v.x + 1) / 2 * cv.clientWidth) + 'px'; el.style.top = ((1 - _v.y) / 2 * cv.clientHeight) + 'px';
+      { const hw = el.offsetWidth / 2 + 4; el.style.left = clamp((_v.x + 1) / 2 * cv.clientWidth, hw, Math.max(hw, cv.clientWidth - hw)) + 'px'; } el.style.top = ((1 - _v.y) / 2 * cv.clientHeight) + 'px';
     }
   }
 

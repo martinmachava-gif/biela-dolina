@@ -2,7 +2,7 @@
 <html lang="sk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Biela dolina</title>
 <meta name="claude:search" content="Biela dolina je budovateľská tycoon hra v slovenčine, v ktorej hráč vedie lyžiarske stredisko. Na mape hory kreslí zjazdovky, stavia vleky, sedačky, kabínky, bufety, hotel, snežné delá a osvetlenie na večerné lyžovanie, nastavuje cenu skipasu a sleduje financie, počasie a spokojnosť hostí. Hora je vykreslená v 3D: kameru možno otáčať a priblížiť až k jednotlivým lyžiarom, kabínkam a ratrakom, vedľa je tmavomodrý ovládací panel. Ski resort tycoon, simulátor lyžiarskeho strediska, manažérska stratégia.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<header class="hud">
+<header class="hud" id="hud">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
     <div>
@@ -21,10 +21,10 @@
     </div>
   </div>
   <div class="stat stat-money"><span class="lbl">Pokladňa</span><b id="h-money">0 €</b><span class="sub" id="h-delta">dnes +0 €</span></div>
-  <div class="stat"><span class="lbl" id="h-date">So 1. dec.</span><b id="h-clock">08:00</b><span class="sub" id="h-daynote">&nbsp;</span></div>
-  <div class="stat"><span class="lbl" id="h-wname">Slnečno</span><b id="h-temp">0 °C</b><span class="sub" id="h-snow">sneh 0 cm</span></div>
-  <div class="stat"><span class="lbl">Hostia na svahu</span><b id="h-vis">0</b><span class="sub" id="h-vis2">dnes 0</span></div>
-  <div class="stat"><span class="lbl">Reputácia</span><b id="h-rep">0</b><span class="pips" id="h-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+  <div class="stat s-time"><span class="lbl" id="h-date">So 1. dec.</span><b id="h-clock">08:00</b><span class="sub" id="h-daynote">&nbsp;</span></div>
+  <div class="stat s-wx"><span class="lbl" id="h-wname">Slnečno</span><b id="h-temp">0 °C</b><span class="sub" id="h-snow">sneh 0 cm</span></div>
+  <div class="stat s-vis"><span class="lbl">Hostia na svahu</span><b id="h-vis">0</b><span class="sub" id="h-vis2">dnes 0</span></div>
+  <div class="stat s-rep"><span class="lbl">Reputácia</span><b id="h-rep">0</b><span class="pips" id="h-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
   <div class="hud-right">
   <div class="pass">
     <span class="lbl" id="h-pname">Denný skipas</span>
@@ -46,9 +46,14 @@
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 9.200a4 4 0 0 1 0 5.600"/><path d="M17.700 6.500a7.800 7.800 0 0 1 0 11"/></g><path class="cross" d="M15.500 9.500l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   </button>
   </div>
+  <div class="m-ctl">
+    <button type="button" id="m-pause" aria-label="Pozastaviť"><i aria-hidden="true"></i></button>
+    <button type="button" id="m-speed" aria-label="Rýchlosť hry" aria-expanded="false" aria-controls="speed">1×</button>
+    <button type="button" id="m-more" aria-expanded="false" aria-label="Počasie, reputácia a cena skipasu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></button>
+  </div>
 </header>
 
-<main class="stage">
+<main class="stage" id="stage">
   <nav class="tools" id="tools" aria-label="Stavebné nástroje"></nav>
 
   <section class="mapwrap" id="mapwrap">
@@ -74,7 +79,15 @@
       <div class="toasts" id="toasts" aria-live="polite"></div>
     </div>
     <section class="guide" id="guide" aria-live="polite" hidden></section>
-    <p class="hint" id="hint"></p>
+    <div class="under" id="under">
+      <p class="hint" id="hint"></p>
+      <div class="mbar" id="mbar" hidden>
+        <button type="button" class="mb-txt" id="mb-info" aria-expanded="false" aria-controls="hint"><b id="mb-name"></b><span id="mb-step" aria-live="polite"></span></button>
+        <button type="button" class="btn primary" id="mb-go" hidden>Postaviť</button>
+        <button type="button" class="mb-ico" id="mb-undo" aria-label="Krok späť"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 9h9a5 5 0 0 1 0 10H8M9 4.500 4.500 9 9 13.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="mb-ico" id="mb-x" aria-label="Odložiť nástroj"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button>
+      </div>
+    </div>
   </section>
 
   <aside class="side">
@@ -93,7 +106,22 @@
       <button type="button" class="ghost" id="btn-new">Nová hra</button>
     </div>
   </aside>
+
+  <div class="sheet-head" id="sheet-head">
+    <h2 id="sheet-title">Stredisko</h2>
+    <button type="button" class="mb-ico" id="sheet-size" aria-label="Zväčšiť kartu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 14.500l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button type="button" class="mb-ico" id="sheet-x" aria-label="Zavrieť kartu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button>
+  </div>
 </main>
+
+<nav class="dock" id="dock" aria-label="Karty">
+  <button type="button" data-sheet="build" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 7l3-3 3 3-3 3zM15.500 8.500L5 19M4 5h7v4H4z"/></svg><span>Stavať</span></button>
+  <button type="button" data-tab="resort" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 19L9 7l4 7 2.500-4 6 9zM7 11l2 1.500 2-1.500"/></svg><span>Stredisko</span></button>
+  <button type="button" data-tab="money" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M15.500 8.800a4.500 4.500 0 1 0 0 6.400M7 11h6M7 13.500h5"/></svg><span>Financie</span></button>
+  <button type="button" data-tab="guests" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.500"/><path d="M5 20c.5-4.500 3-6.500 7-6.500s6.500 2 7 6.500"/></svg><span>Hostia</span></button>
+  <button type="button" data-tab="team" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a8 8 0 0 1 16 0M2.500 14h19v3h-19zM10 6.500V10M14 6.500V10"/></svg><span>Ľudia</span></button>
+  <button type="button" data-tab="goals" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg><span>Ciele</span></button>
+</nav>
 
 <div class="modal" id="modal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title" id="modal-card"></div>
@@ -117,6 +145,7 @@
 <script src="js/render3d.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/mobile.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

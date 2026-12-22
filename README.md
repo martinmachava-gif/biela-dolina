@@ -39,7 +39,8 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 
 - Myš: ťahanie posúva mapu, koliesko približuje, pravé tlačidlo otáča.
 - Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `M` zvuk, `Esc` zruší nástroj, `Ctrl Z` alebo `Cmd Z` vráti posledný krok.
-- Dotyk: dva prsty na posun a priblíženie.
+- Dotyk: jeden prst posúva mapu, dva prsty približujú a otáčajú. Pri stavaní ťuknutím vyberieš miesto a potvrdíš ho tlačidlom Postaviť.
+- Telefón a úzke okno: mapa je cez celú plochu, karty sa vysúvajú z lišty dole a podrobnosti sa rozbalia šípkou vpravo hore.
 
 ## Štruktúra
 
@@ -58,6 +59,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/rival.js` | konkurenčné stredisko a podiel na trhu |
 | `js/scenario.js` | scenáre, úlohy a výsledky |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |
+| `js/mobile.js` | rozloženie pre telefón: vysúvacie karty a stavanie prstom |
 | `js/guide.js` | návod pre nových hráčov |
 | `js/audio.js`, `zvuk/` | prehrávanie zvukov a nahrávky |
 | `js/tech.js` | skutočné názvy a údaje o technike |

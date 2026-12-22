@@ -153,15 +153,16 @@ function buildTools() {
 
 function setTool(it) {
   tool = { kind: it.kind, type: it.type };
-  liftStart = null;
+  liftStart = null; pendClear();
   for (const b of $('tools').querySelectorAll('.tool')) {
     b.classList.toggle('on', b.dataset.kind === it.kind && (b.dataset.type || '') === (it.type || ''));
   }
-  $('hint').innerHTML = `<b>${esc(it.n)}.</b> ${esc(it.d)}`;
+  $('hint').innerHTML = `<b>${esc(it.n)}.</b> ${esc(touchText(it.d))}`;
   cv.style.cursor = it.kind === 'select' ? 'pointer' : 'crosshair';
+  mobTool();
 }
-function toolByKind(kind) {
-  for (const b of $('tools').querySelectorAll('.tool')) if (b.dataset.kind === kind) return b._def;
+function toolByKind(kind, type) {
+  for (const b of $('tools').querySelectorAll('.tool')) if (b.dataset.kind === kind && (!type || b.dataset.type === type)) return b._def;
   return null;
 }
 
@@ -181,7 +182,7 @@ function selectAt3D(ev) {
   const g = pickGuest3D(ev);
   if (g) { selectGuest(g); return; }
   const p = !pickObj3D(ev) && pickProj3D(ev);
-  if (p) { projOpen = p; sel = null; setTab('goals'); return; }
+  if (p) { projOpen = p; sel = null; setTab('goals'); sheetSet('panel'); return; }
   const t = tileAt(ev);
   if (t) applyTool(t, true);
 }
@@ -193,6 +194,7 @@ function applyTool(t, isDown) {
       if (!isDown) return;
       sel = tileObj[i] && tileObj[i].k !== 'v' ? { k: tileObj[i].k, o: tileObj[i].o } : null;
       if (sel) setTab('resort');
+      sheetSet(sel ? 'panel' : null);
       panelDirty = true;
       break;
     case 'piste':
@@ -255,15 +257,19 @@ function updateTip(ev) {
 function bindMap() {
   cv.addEventListener('pointerdown', ev => {
     if (ev.button === 2) { if (!MODE3D) cancelTool(); return; }
+    if (ev.pointerType === 'touch' && tool.kind !== 'select') { touchDown(ev); return; }
     /* v 3D pravé tlačidlo otáča kameru a nástroj Výber mapu posúva; to rieši render3d.js */
     if (MODE3D && (ev.button !== 0 || tool.kind === 'select' || (ev.pointerType === 'touch' && !ev.isPrimary))) return;
     const t = tileAt(ev);
     if (!t) return;
+    if (compact() && tool.kind !== 'select') { if (sheet) sheetSet(null); if (tool.kind !== 'piste') { tapTool(t); return; } }
     hover = t; painting = true; lastPaint = t; undoStroke++;
     try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* nič */ }
     applyTool(t, true);
   });
   cv.addEventListener('pointermove', ev => {
+    if (ev.pointerType === 'touch' && !touchMove(ev)) return;
+    if (pend) return;                             // vybrané miesto čaká na potvrdenie
     const t = tileAt(ev);
     hover = t;
     if (t && painting && (tool.kind === 'piste' || tool.kind === 'doze') && lastPaint && (t.x !== lastPaint.x || t.y !== lastPaint.y)) {
@@ -275,15 +281,16 @@ function bindMap() {
     }
     updateTip(ev);
   });
-  const end = () => { painting = false; lastPaint = null; };
+  const end = ev => { if (ev.pointerType === 'touch') touchUp(ev); painting = false; lastPaint = null; };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', end);
-  cv.addEventListener('pointerleave', () => { if (!painting) hover = null; $('tip').hidden = true; });
+  cv.addEventListener('pointerleave', () => { if (!painting && !pend) hover = null; $('tip').hidden = true; });
   cv.addEventListener('contextmenu', ev => ev.preventDefault());
 }
 
 function cancelTool() {
-  if (liftStart) { liftStart = null; return; }
+  if (sheet) { sheetSet(null); return; }
+  if (liftStart || pend) { liftStart = null; pendClear(); mobTool(); return; }
   setTool(toolByKind('select'));
 }
 
@@ -538,6 +545,7 @@ function selectGuest(g) {
   sel = { k: 'g', o: g };
   if (MODE3D) { R3.follow = g; if (g._on) focus3D(g._wx, g._wz, 9); }
   setTab('resort');
+  sheetSet('panel');
   panelDirty = true;
 }
 /* Zamestnanec na mape: kamera ide za ním a v karte Ľudia sa ukáže jeho kartička. */
@@ -546,9 +554,10 @@ function selectStaff(r, fromPanel) {
   if (!o || !o._on) { toast('Teraz má voľno. V práci je od rána do zatvorenia lanoviek.'); return; }
   sel = null; R3.follow = o;
   focus3D(o._wx, o._wz, 6);
-  if (fromPanel) { const b = cv.getBoundingClientRect(); if (b.top < 0 || b.bottom > window.innerHeight) cv.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (fromPanel) { sheetPeek(); return; }
   teamShow = r;
   setTab('team');
+  sheetSet('panel');
 }
 let teamShow = null;
 function extremeGuest(sign) {
@@ -1035,6 +1044,7 @@ function projShow(k) {
   R3.follow = null;
   cam.pitch = 0.5; cam.yaw = Math.round(camNow.yaw / (2 * Math.PI)) * 2 * Math.PI; cam.dist = d;
   focus3D(x, z, d);
+  sheetPeek();
 }
 /* Všetky projekty hotové: ukáže sa raz, keď nie je otvorené iné okno. */
 function checkProjFin() {
@@ -1134,6 +1144,7 @@ function liveVals() {
 }
 
 function updatePanel() {
+  if (panelHidden()) return;                      // zasunutá karta sa prekreslí až pri otvorení
   const panel = $('panel');
   if (panelDirty) {
     panelDirty = false;
@@ -1156,6 +1167,7 @@ function setTab(t) {
     b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false');
   }
   panelDirty = true;
+  if (compact()) mobSync();
 }
 
 function panelAction(act, el) {
@@ -1525,6 +1537,7 @@ function afterLoad() {
   terrainDirty = true; staticDirty = true; panelDirty = true;
   setTab('resort');
   setSpeed(S.over ? 0 : SPEEDS.includes(S.speed) ? S.speed : 1);
+  sheetSet(null); setTool(toolByKind('select'));
   updateHud(); guideShown = -2; guideTick();
 }
 function useGame(g, bad) {
@@ -1624,7 +1637,8 @@ function resize() {
     return;
   }
   let w = wrap.clientWidth;
-  if (!window.matchMedia('(max-width: 980px)').matches) {
+  if (compact()) w = Math.min(w, Math.floor((wrap.clientHeight - ($('guide').hidden ? 0 : $('guide').offsetHeight)) * W / H));
+  else {
     const g = $('guide'), availH = wrap.clientHeight - $('hint').offsetHeight - 8 - (g.hidden ? 0 : g.offsetHeight + 8);
     w = Math.max(280, Math.min(w, Math.floor(availH * W / H)));
   }
@@ -1658,7 +1672,7 @@ function frame(now) {
   if (staticDirty) drawStatic();
   draw(dtR);
   sndUpdate(dtR, modalOpen || S.over);
-  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); checkProjFin(); }
+  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); checkProjFin(); mobTick(); }
   requestAnimationFrame(frame);
 }
 
@@ -1728,7 +1742,7 @@ function bindUi() {
     if (modalOpen) return;
     if ((ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); doUndo(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); setSpeed(S.speed > 0 ? 0 : lastSpeed); }
-    else if (ev.key === 'Escape') cancelTool();
+    else if (ev.key === 'Escape') { if ($('hud').classList.contains('open') || $('hud').classList.contains('sp')) hudOpen(false); else cancelTool(); }
     else if (ev.key >= '1' && ev.key <= '5') setSpeed(SPEEDS[Number(ev.key) - 1]);
   });
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('mapwrap'));
@@ -1744,6 +1758,7 @@ function start(data) {
   } else newGame(7);
   buildTools();
   bindUi();
+  bindMobile();
   setTab('resort');
   setSpeed(S.over ? 0 : (SPEEDS.includes(S.speed) ? S.speed : 1));     // staršie uloženia mali iné stupne
   resize();
