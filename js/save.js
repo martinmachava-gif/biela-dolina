@@ -73,6 +73,7 @@ function cleanSave(raw) {
   d.fc = Array.isArray(d.fc) && d.fc.every(okWeather) ? d.fc.slice(0, 3) : null;
   d.goals = isObj(d.goals) ? d.goals : {};
   d.hist = Array.isArray(d.hist) ? d.hist.filter(h => isObj(h) && isNum(h.vis) && isNum(h.inc) && isNum(h.exp)).slice(-120) : [];
+  if (d.years != null) { d.years = cleanYears(d.years, d.season); if (!d.years) delete d.years; }
   d.best = Object.assign({ vis: 0 }, numsOnly(d.best));
   d.tot = Object.assign({ inc: 0, exp: 0, vis: 0, build: 0 }, numsOnly(d.tot));
   d.log = Array.isArray(d.log) ? d.log.filter(t => typeof t === 'string').slice(0, 8) : [];

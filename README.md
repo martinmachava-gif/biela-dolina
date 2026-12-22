@@ -14,6 +14,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
 - **Večerné lyžovanie** na osvetlených zjazdovkách.
 - **Leto:** po zime sa dá na dva týždne otvoriť pre turistov, rodiny a cyklistov. Pribudne vyhliadka, lanové centrum, bikepark, letné udalosti a zelená krajina.
+- **Ročný prehľad:** grafy hostí, zisku a reputácie po sezónach, porovnanie zimy s letom a rebríček toho, čo zarába a čo prerába.
 - **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
 - **Živé stredisko:** najatých ľudí vidno v 3D pri práci a dedina za cestou rastie s reputáciou.
 - **Konkurencia:** stredisko vo vedľajšej doline investuje, zlacňuje a robí kampane. Dá sa predbehnúť aj kúpiť.
@@ -51,6 +52,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/undo.js` | krok späť |
 | `js/village.js` | rast dediny podľa reputácie |
 | `js/summer.js` | letná prevádzka, letní hostia a udalosti |
+| `js/stats.js` | ročný prehľad: údaje po sezónach a grafy |
 | `js/rival.js` | konkurenčné stredisko a podiel na trhu |
 | `js/scenario.js` | scenáre, úlohy a výsledky |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |

@@ -542,6 +542,7 @@ function endDay() {
   if (S.hist.length > 120) S.hist.shift();
   S.tot.inc += inc; S.tot.exp += exp; S.tot.vis += t.vis;
   S.best.vis = Math.max(S.best.vis, t.vis);
+  statDay(t, inc, exp);
   for (const l of S.lifts) l.prev = { rides: l._rides || 0, wait: l._rides ? l._wsum / l._rides : 0, wmax: l._wmax || 0, qmax: l._qmax || 0, down: Math.round(l._down || 0), balk: l._balk || 0 };
   S.yesterday = t;
   checkGoals();
@@ -576,6 +577,7 @@ const summerBill = () => Math.round(fixedCosts().sum * ECON.summerDays + S.loan 
 function endSeason() {
   const summer = summerBill();
   S.money -= summer;
+  statBill(summer);
   const sum = { season: S.season, inc: S.tot.inc, exp: S.tot.exp, vis: S.tot.vis, build: S.tot.build, summer };
   S.tot = { inc: 0, exp: 0, vis: 0, build: 0 };
   S.season++; S.day = 0;
@@ -1239,6 +1241,7 @@ function adopt(d) {
   if (S.maint == null) S.maint = 1;
   if (!S.ev) S.ev = Object.assign(blankEvents(), { next: evDay() + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
+  if (!S.years) S.years = statFromHist();        // hra uložená pred ročným prehľadom
   if (S.vil == null) { S.vil = vilCatch(); S.vilNext = 0; }
   genWorld(S.seed);
   rebuildTileObj();

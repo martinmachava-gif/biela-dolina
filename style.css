@@ -470,3 +470,77 @@ button.up:hover, button.up:focus-visible, button.up[aria-expanded="true"] { bord
 .choice:disabled { opacity: 0.5; cursor: not-allowed; }
 .evrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 3px 0; }
 .evrow span:last-child { color: var(--sign); white-space: nowrap; }
+
+/* ---------- Ročný prehľad ---------- */
+
+/* Zima a leto majú vlastné farby; modrá, červená a čierna ostávajú zjazdovkám a žltá ovládaniu. */
+.modal { --zima: #2a9dc4; --leto: #d9702b; }
+.modal-card.wide { max-width: 900px; }
+.modal-card.wide .note { max-width: 74ch; }
+.modal i.zima, .modal i.leto { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+.modal i.zima { background: var(--zima); }
+.modal i.leto { background: var(--leto); }
+.st-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
+.st-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.st-leg .lt { color: var(--mute); }
+.st-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 20px; }
+.st-charts figure { margin: 0; min-width: 0; }
+.st-charts figcaption { font-weight: 700; font-size: 14.5px; }
+.st-charts svg { display: block; }
+.st-charts text { font-family: var(--f-body); font-size: 12px; fill: var(--mute); font-variant-numeric: tabular-nums; }
+.st-charts text.val { fill: var(--snow); font-weight: 700; font-size: 13px; }
+.st-charts .grid { stroke: rgba(154, 176, 203, 0.16); }
+.st-charts .base { stroke: rgba(154, 176, 203, 0.55); }
+.st-charts .zima { fill: var(--zima); }
+.st-charts .leto { fill: var(--leto); }
+.st-charts .run { opacity: 0.6; }
+.st-charts .line { fill: none; stroke: #c3d0e0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.st-charts .dot { fill: #c3d0e0; stroke: var(--ink-2); stroke-width: 2; }
+.st-charts .hit { fill: transparent; cursor: pointer; }
+.st-charts .hit.on { fill: rgba(154, 176, 203, 0.1); }
+.st-charts .hit:hover { fill: rgba(154, 176, 203, 0.18); }
+.st-charts .hit:focus-visible { outline: none; stroke: var(--sign); stroke-width: 2; }
+.st-filter { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.st-filter label { color: var(--mute); }
+.st-filter select { font: inherit; color: var(--snow); background: var(--ink); border: 1px solid var(--line); border-radius: 3px; padding: 6px 10px; }
+.st-filter select:focus-visible { outline: 2px solid var(--sign); outline-offset: 2px; }
+#st-detail { display: flex; flex-direction: column; gap: 12px; }
+.modal-card table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.modal-card table th, .modal-card table td { padding: 4px 0 4px 18px; text-align: right; font-weight: 400; white-space: nowrap; }
+.modal-card table th:first-child, .modal-card table td:first-child { padding-left: 0; text-align: left; color: var(--mute); }
+.modal-card tbody tr { border-top: 1px solid var(--line); }
+.modal-card thead th { font-weight: 700; }
+.modal-card thead th i { margin-right: 6px; }
+.st-cmp { width: 100%; max-width: 480px; }
+.st-rank { display: grid; gap: 1px; }
+.st-r { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr) 104px; align-items: center; gap: 12px; padding: 3px 4px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.st-r[data-b]:hover, .st-r[data-b]:focus-visible { background: var(--ink-3); }
+.st-r .n { color: var(--mute); }
+.st-r .v { text-align: right; white-space: nowrap; }
+.st-r .b { position: relative; height: 14px; }
+.st-r .b i { position: absolute; top: 0; bottom: 0; }
+.st-rank .st-r[data-b] .b::before { content: ""; position: absolute; left: var(--zero); top: -5px; bottom: -5px; width: 1px; background: rgba(154, 176, 203, 0.55); }
+.st-r .p { left: calc(var(--zero) + 1px); background: var(--good); border-radius: 0 4px 4px 0; }
+.st-r .m { right: calc(100% - var(--zero)); background: var(--bad); border-radius: 4px 0 0 4px; }
+.st-r.sum { border-top: 1px solid var(--line); border-radius: 0; margin-top: 3px; padding-top: 6px; font-weight: 700; }
+.st-r.sum .n { color: var(--snow); }
+.st-tab summary { cursor: pointer; color: var(--mute); }
+.st-tab summary:hover { color: var(--snow); }
+.st-tab .scroll { overflow-x: auto; margin-top: 8px; font-size: 14px; }
+.st-tiles { display: grid; grid-template-columns: repeat(3, auto); gap: 12px; }
+.st-tiles div { display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 6px; }
+.st-tiles span { color: var(--mute); font-size: 13.5px; }
+.st-tiles b { font-size: 25px; line-height: 1.2; white-space: nowrap; }
+.st-tip { position: fixed; z-index: 30; pointer-events: none; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; font-size: 13.5px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.st-tip[hidden] { display: none; }
+.st-tip div { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.st-tip .hd, .st-tip span { color: var(--mute); }
+.modal .st-tip i.zima, .modal .st-tip i.leto { width: 12px; height: 3px; }
+@media (max-width: 760px) {
+  .st-charts { grid-template-columns: minmax(0, 1fr); }
+  .st-r { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+  .st-r .b { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  .st-r.sum .b { display: none; }
+  .st-rank .st-r[data-b] .b::before { top: 0; bottom: 0; }
+  .st-tiles b { font-size: 20px; }
+}

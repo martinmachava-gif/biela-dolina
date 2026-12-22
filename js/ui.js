@@ -796,6 +796,7 @@ function panelMoney() {
     <div class="row"><span>Výdavky</span><span>${fmt(S.tot.exp)}</span></div>
     <div class="row"><span>Výstavba</span><span>${fmt(S.tot.build)}</span></div>
     <div class="row"><span>Hostia spolu</span><span>${S.tot.vis.toLocaleString('sk-SK')}</span></div>
+    <div class="btns"><button type="button" class="btn" data-act="stats">Ročný prehľad</button></div>
   </section>
   <section><h3>Úver</h3>
     <div class="row"><span>Dlh v banke</span><span>${fmt(S.loan)}</span></div>
@@ -1138,6 +1139,7 @@ function panelAction(act, el) {
     case 'svc-level':
       if (sel && sel.k === 'b' && SERVICE[sel.o.type]) setSvcLevel(sel.o.type, Number(el.dataset.v));
       break;
+    case 'stats': showStats(); break;
     case 'su-last': S.su.last = S.su.last ? 0 : 1; panelDirty = true; break;
     case 'night':
       setNightOn(el.dataset.v === '1');
@@ -1187,6 +1189,8 @@ function panelAction(act, el) {
 /* ---------- Okná ---------- */
 
 function showModal(html) {
+  $('modal-card').classList.remove('wide');
+  stHideTip();
   $('modal-card').innerHTML = html;
   $('modal').hidden = false;
   modalOpen = true;
@@ -1194,7 +1198,7 @@ function showModal(html) {
   if (b) b.focus({ preventScroll: true });
   $('modal-card').scrollTop = 0;
 }
-function closeModal() { $('modal').hidden = true; modalOpen = false; }
+function closeModal() { stHideTip(); $('modal').hidden = true; modalOpen = false; }
 
 /* Technika: skutočná predloha zariadenia, pri lanovke aj jej vlastné údaje. */
 function showTech(key, l) {
@@ -1251,6 +1255,7 @@ function showHelp() {
       <li><span><b>Väčšiemu stredisku pomôžu ľudia.</b> V karte Ľudia vyberieš z uchádzačov na päť miest. V malom stredisku sa ich mzda ešte nevráti.</span></li>
       <li><span><b>V lete sa nemusí zatvárať.</b> Po zime môžeš na dva týždne pustiť sedačku či kabínku turistom a cyklistom. Vyhliadka, lanové centrum a bikepark ich prilákajú viac.</span></li>
       <li><span><b>Nie si tu jediný.</b> V druhej sezóne otvoria vo vedľajšej doline konkurenčné stredisko. Kto má navrch, uvidíš v karte Ciele.</span></li>
+      <li><span><b>Pozri sa, čo zarába.</b> Ročný prehľad v karte Financie porovná sezóny, zimu s letom aj jednotlivé odvetvia.</span></li>
       <li><span><b>Pomýliť sa môžeš.</b> Krok späť vráti dnešnú stavbu, zjazdovku aj búranie za plnú sumu. Ráno už platí všetko natrvalo.</span></li>
     </ol>
     ${MODE3D ? '<p class="note"><b>Kamera:</b> koliesko približuje až k jednotlivým hosťom, pravé tlačidlo myši otáča, s nástrojom Výber mapu posúvaš ťahaním. Fungujú aj klávesy W A S D, Q a E na otáčanie, R a F na priblíženie. Na dotykovej obrazovke použi dva prsty.</p>' : ''}
@@ -1298,7 +1303,7 @@ function showSeason(p) {
       <div class="row total"><span>V pokladni</span><span>${fmt(S.money)}</span></div>
     </div>
     ${p.block ? `<p class="note">${p.block === 'lift' ? 'Leto sa dá otvoriť, len keď od dediny vedie sedačka alebo kabínka so zjazdovkou. Vlek turistov ani cyklistov nevyvezie. ' : ''}Nová sezóna sa otvára v sobotu 1. decembra.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="close">Otvoriť ${S.season}. sezónu</button></div>` : summerOffer()}`);
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Otvoriť ${S.season}. sezónu</button><button type="button" class="btn" data-m="stats">Ročný prehľad</button></div>` : summerOffer()}`);
 }
 /* Ponuka po zime: otvoriť leto alebo počkať na sneh. */
 function summerOffer() {
@@ -1311,7 +1316,8 @@ function summerOffer() {
     </div>
     ${miss.length ? `<p class="note">Hostí pritiahnu letné stavby, ktoré ti chýbajú: ${miss.join(', ')}. Postaviť ich môžeš hneď po otvorení, nájdeš ich v ponuke Na leto.</p>` : ''}
     <div class="btns"><button type="button" class="btn${g.net >= 0 ? ' primary' : ''}" data-m="su:1">Otvoriť leto</button>
-      <button type="button" class="btn${g.net >= 0 ? '' : ' primary'}" data-m="su:0">Preskočiť na ${S.season}. sezónu</button></div>`;
+      <button type="button" class="btn${g.net >= 0 ? '' : ' primary'}" data-m="su:0">Preskočiť na ${S.season}. sezónu</button>
+      <button type="button" class="btn" data-m="stats">Ročný prehľad</button></div>`;
 }
 function showSummerOffer() { showModal(`<h2 id="modal-title">Koniec ${S.season - 1}. sezóny</h2>${summerOffer()}`); }
 function showSummerEnd(p) {
@@ -1327,7 +1333,7 @@ function showSummerEnd(p) {
       <div class="row total"><span>V pokladni</span><span>${fmt(S.money)}</span></div>
     </div>
     <p class="note">Zimný skipas je opäť za ${fmt(S.price)}. Cena letného lístka sa zapamätá na budúci rok.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="close">Otvoriť ${S.season}. sezónu</button></div>`);
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Otvoriť ${S.season}. sezónu</button><button type="button" class="btn" data-m="stats">Ročný prehľad</button></div>`);
 }
 function summerSection() {
   if (!S.su) return '';
@@ -1609,6 +1615,7 @@ function bindUi() {
     $('camctl').addEventListener('click', ev => { const b = ev.target.closest('[data-cam]'); if (b) cam3D(b.dataset.cam); });
   }
   $('btn-new').addEventListener('click', showNewGame);
+  statsBind();
   $('modal-card').addEventListener('click', ev => {
     const b = ev.target.closest('[data-m]');
     if (!b) return;
@@ -1620,6 +1627,7 @@ function bindUi() {
     if (b.dataset.m.startsWith('tech:')) { showTech(b.dataset.m.slice(5)); return; }
     if (b.dataset.m === 'saves') { svAsk = null; svPaste = false; showSaves(); return; }
     if (b.dataset.m === 'over') { showGameOver(); return; }
+    if (b.dataset.m === 'stats') { showStats(); return; }
     if (b.dataset.m.startsWith('su:')) { summerPick(b.dataset.m === 'su:1'); return; }
     if (b.dataset.m.startsWith('sv:')) { savesAction(b.dataset.m.slice(3)); return; }
     if (b.dataset.m === 'start' || b.dataset.m === 'guide') S.intro = false;
