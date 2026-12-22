@@ -46,9 +46,9 @@ function startSummer() {
 }
 function startWinter() {
   S.su = null;
-  S.snow = 44 + Math.random() * 14;
+  S.snow = MT().start - 8 + Math.random() * 14;
   S.art.fill(0);
-  S.weather = genWeather(0, null, scWarm());
+  S.weather = genWeather(0, null, climNow());
   S.fc = null;
 }
 /* Koniec leta; skip = hráč ho vôbec neotvoril. */

@@ -50,6 +50,7 @@ const SCENARIOS = {
 };
 const scNow = () => (S.sc && SCENARIOS[S.sc.id]) || null;
 const scWarm = () => { const c = scNow(); return !!(c && c.warm); };
+const climNow = () => climate(S.mt, scWarm());
 /* Posledný deň, keď sa ešte dajú získať tri, prípadne dve hviezdy. */
 const starDay = (c, n) => (c.star ? c.star[3 - n] : Math.floor(c.lim * (n === 3 ? 0.65 : 0.85)));
 const scLeft = () => SCENARIOS[S.sc.id].lim - evDay();
@@ -66,7 +67,7 @@ function scSetup(id) {
   if (!fin) return false;
   fin();
   S.tot.build = 0; undoClear();
-  if (c.warm) { S.weather = genWeather(0, null, true); S.fc = null; }
+  if (c.warm) { S.weather = genWeather(0, null, climNow()); S.fc = null; }
   rebuildTileObj(); rebuildNav();
   for (const g of GOALS) if (g.ok()) S.goals[g.id] = true;      // za to, čo tu už stálo, odmena nie je
   return true;

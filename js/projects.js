@@ -173,7 +173,7 @@ const peakLift = { id: -1, type: 'kabinka', name: 'Kabínka Biely štít', open:
 let peakTok = 0, peakGeo = null;
 /* Vrchol a tri zjazdovky ako lomené čiary [x, z, dĺžka od vrcholu]: modrá širokým oblúkom, červená, čierna priamo. */
 function peakSite() {
-  const x0 = S.pj.x, key = seed + ':' + x0;
+  const x0 = S.pj.x, key = worldKey() + ':' + x0;
   if (peakGeo && peakGeo.key === key) return peakGeo;
   let bx = x0, bz = -9, bh = -1;
   for (let z = -10.5; z <= -8.5; z += 0.5) for (let x = x0 - 3; x <= x0 + 3; x += 0.5) { const h = hW(x, z) - 0.06 * Math.abs(x - x0); if (h > bh) { bh = h; bx = x; bz = z; } }

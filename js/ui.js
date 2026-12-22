@@ -95,14 +95,14 @@ function toolDefs() {
         { kind: 'doze', n: 'Búranie', c: 'vráti 30 % ceny', ico: '<i class="chip doze"></i>', d: 'Klikni na budovu alebo stanicu lanovky, prípadne ťahaj po zjazdovke. Za stavby sa vráti 30 % ceny.' }
       ]
     },
-    { g: 'Svah', items: [{ kind: 'piste', n: 'Zjazdovka', c: 'od 150 € za diel', ico: '<i class="chip piste"></i>', d: PISTE_HINT }] },
+    { g: 'Svah', items: [{ kind: 'piste', n: 'Zjazdovka', c: 'od ' + fmt(Math.round(150 * digK() / 10) * 10) + ' za diel', ico: '<i class="chip piste"></i>', d: PISTE_HINT }] },
     { g: 'Lanovky', items: [] },
     { g: 'Budovy', items: [] },
     { g: 'Na leto', items: [] }
   ];
   for (const [type, T] of Object.entries(LIFT_TYPES)) {
     groups[2].items.push({
-      kind: 'lift', type, n: T.name, c: 'od ' + fmt(T.base + T.perTile * 3),
+      kind: 'lift', type, n: T.name, c: 'od ' + fmt(liftCost(T, 3)),
       ico: `<i class="chip lift" style="background:${T.color}"></i>`,
       d: `${TECH[type].full}${TECH[type].code ? ' (' + TECH[type].code + ')' : ''}. ${T.desc} Najprv klikni na miesto dolnej stanice, potom na miesto hornej. Dolná stanica patrí do žltého kruhu pri dedine alebo na koniec zjazdovky. Stojí ${fmt(T.base)} a ${fmt(T.perTile)} za každý diel dĺžky, najviac ${T.maxLen * TILE_M} m. Prevádzka ${fmt(T.upkeep)} denne.`
     });
@@ -116,6 +116,14 @@ function toolDefs() {
   return groups;
 }
 
+/* Na inej hore stojí lanovka aj zjazdovka inak, ceny v ponuke sa preto obnovia bez prestavby tlačidiel. */
+function toolPrices() {
+  const fresh = toolDefs().flatMap(g => g.items);
+  for (const b of $('tools').querySelectorAll('.tool')) {
+    const it = b._def, f = it && (it.kind === 'lift' || it.kind === 'piste') && fresh.find(q => q.kind === it.kind && q.type === it.type);
+    if (f) { it.c = f.c; it.d = f.d; b.querySelector('.ct').textContent = f.c; }
+  }
+}
 function buildTools() {
   const nav = $('tools');
   nav.innerHTML = '';
@@ -746,6 +754,7 @@ function panelResort() {
   ${pw ? `<section><h3>Stavia sa</h3><div class="evrow"><span>${PROJ[pw.k].n}: ${PROJ[pw.k].st[pN(pw.k)].n.toLowerCase()}</span><span>${projWhen()}</span></div></section>` : ''}
   ${eventSection()}
   <section><h3>Zjazdovky</h3>
+    ${S.sc ? '' : `<div class="row"><span>Hora</span><span>${MT().n}</span></div>`}
     <div class="dots">
       <span><i style="background:var(--blue)"></i>${km(st.by[0])}</span>
       <span><i style="background:var(--red)"></i>${km(st.by[1])}</span>
@@ -753,7 +762,7 @@ function panelResort() {
     </div>
     <div class="row"><span>Otvorené</span><span>${st.openN} z ${st.total} dielov</span></div>
     ${S.su ? '<p class="note">V lete po nich schádzajú turisti a cyklisti.</p>' : `<div class="row"><span>Upravené ratrakom</span><span>${Math.round(st.groomQ * 100)} %</span></div>
-    <div class="row"><span>Sneh údolie / vrchol</span><span>${Math.round(S.snow * 0.38)} / ${Math.round(S.snow * 1.3)} cm</span></div>`}
+    <div class="row"><span>Sneh údolie / vrchol</span><span>${Math.round(S.snow * 0.38)} / ${Math.round(S.snow * (0.35 + (MT().peak || 0.95)))} cm</span></div>`}
   </section>
   <section><h3>Lanovky</h3>${lifts || '<p class="note">Zatiaľ žiadna lanovka.</p>'}</section>
   ${food ? `<section><h3>Občerstvenie</h3>${S.buildings.filter(b => BUILDINGS[b.type].cap).map(b => `<button type="button" class="liftrow" data-act="sel-b" data-id="${b.id}">
@@ -1335,10 +1344,11 @@ function showTechIndex() {
 }
 
 function showWelcome() {
-  showModal(`<h2 id="modal-title">Vitaj v Bielej doline</h2>
-    <p>Dedina pod kopcom ti zverila jeden vlek a kúsok svahu. Sprav z nich stredisko, o ktorom sa bude hovoriť.</p>
+  const other = S.mt !== 'dolina', M = MT();
+  showModal(`<h2 id="modal-title">${other ? M.n : 'Vitaj v Bielej doline'}</h2>
+    <p>Dedina pod kopcom ti zverila jeden vlek a kúsok svahu. Sprav z nich stredisko, o ktorom sa bude hovoriť.</p>${other ? `<p><b>Rada pre túto horu:</b> ${M.tip}</p>` : ''}
     <p>Návod ťa prevedie prvým dňom: postavíš bufet, rozšíriš zjazdovku, pridáš druhú lanovku a pozrieš si účty. Zaberie pár minút a môžeš ho kedykoľvek ukončiť.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="guide">Začať s návodom</button><button type="button" class="btn" data-m="start">Začať bez návodu</button><button type="button" class="btn" data-m="scen">Scenáre</button><button type="button" class="btn" data-m="saves">Mám uloženú hru</button></div>`);
+    <div class="btns"><button type="button" class="btn primary" data-m="guide">Začať s návodom</button><button type="button" class="btn" data-m="start">Začať bez návodu</button><button type="button" class="btn" data-m="scen">Iná hora alebo scenár</button><button type="button" class="btn" data-m="saves">Mám uloženú hru</button></div>`);
 }
 function showHelp() {
   showModal(`<h2 id="modal-title">Ako hrať</h2>
@@ -1354,6 +1364,7 @@ function showHelp() {
       <li><span><b>Nie si tu jediný.</b> V druhej sezóne otvoria vo vedľajšej doline konkurenčné stredisko. Kto má navrch, uvidíš v karte Ciele.</span></li>
       <li><span><b>Keď už všetko stojí, začni vo veľkom.</b> Od druhej sezóny sú v karte Ciele štyri veľké projekty: druhý vrchol, železnica, kúpele a nové centrum dediny.</span></li>
       <li><span><b>Pozri sa, čo zarába.</b> Ročný prehľad v karte Financie porovná sezóny, zimu s letom aj jednotlivé odvetvia.</span></li>
+      <li><span><b>Hora mení hru.</b> Pri novej hre si vyberieš zo štyroch. Na nízkych lúkach bojuješ o sneh, v strmom kotli o začiatočníkov.</span></li>
       <li><span><b>Pomýliť sa môžeš.</b> Krok späť vráti dnešnú stavbu, zjazdovku aj búranie za plnú sumu. Ráno už platí všetko natrvalo.</span></li>
     </ol>
     ${MODE3D ? '<p class="note"><b>Kamera:</b> koliesko približuje až k jednotlivým hosťom, pravé tlačidlo myši otáča, s nástrojom Výber mapu posúvaš ťahaním. Fungujú aj klávesy W A S D, Q a E na otáčanie, R a F na priblíženie. Na dotykovej obrazovke použi dva prsty.</p>' : ''}
@@ -1499,7 +1510,7 @@ let svAsk = null, svMsg = '', svPaste = false, svCode = '';
 const IN_FRAME = !!window.claude;             // v artefakte prehliadač sťahovanie nedovolí, ostáva kód
 const liftWord = n => n + (n === 1 ? ' lanovka' : n > 1 && n < 5 ? ' lanovky' : ' lanoviek');
 const whenText = s => (s.su ? 'leto po ' + (s.season - 1) + '. sezóne, ' + (s.su.d + 1) + '. deň' : s.season + '. sezóna, ' + (s.day + 1) + '. deň');
-const saveInfo = g => `${whenText(g.S)} · ${fmt(g.S.money)} · ${liftWord(g.S.lifts.length)}`;
+const saveInfo = g => `${!g.S.sc && g.S.mt && g.S.mt !== 'dolina' ? MOUNTAINS[g.S.mt].n + ' · ' : ''}${whenText(g.S)} · ${fmt(g.S.money)} · ${liftWord(g.S.lifts.length)}`;
 const saveWhen = g => (g.at ? 'uložené ' + new Date(g.at).toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 function showSaves(msg) {
   svMsg = msg || '';
@@ -1537,7 +1548,7 @@ function afterLoad() {
   terrainDirty = true; staticDirty = true; panelDirty = true;
   setTab('resort');
   setSpeed(S.over ? 0 : SPEEDS.includes(S.speed) ? S.speed : 1);
-  sheetSet(null); setTool(toolByKind('select'));
+  sheetSet(null); toolPrices(); setTool(toolByKind('select'));
   updateHud(); guideShown = -2; guideTick();
 }
 function useGame(g, bad) {
@@ -1603,11 +1614,11 @@ function updateUndo() {
 
 function showNewGame() {
   const rec = scRecords();
-  const row = (id, n, d, side) => `<button type="button" class="choice" data-m="new${id ? ':' + id : ''}"><b>${n}</b><span class="cost free">${side}</span><span class="d">${d}</span></button>`;
+  const row = (id, n, d, side) => `<button type="button" class="choice" data-m="${id ? 'new:' + id : 'mts'}"><b>${n}</b><span class="cost free">${side}</span><span class="d">${d}</span></button>`;
   showModal(`<h2 id="modal-title">Nová hra</h2>
-    <p>Dostaneš novú horu.${S.over || S.intro ? '' : ' Rozohraná hra sa odloží do zálohy medzi uložené hry a nahradí predošlú zálohu.'}</p>
+    <p>Vo voľnej hre si vyberieš horu, scenáre majú svoju.${S.over || S.intro ? '' : ' Rozohraná hra sa odloží do zálohy medzi uložené hry a nahradí predošlú zálohu.'}</p>
     <div class="choices">
-      ${row('', 'Voľná hra', 'Bez termínu a od jedného vleku. V druhej sezóne sa vo vedľajšej doline objaví konkurencia.', '')}
+      ${row('', 'Voľná hra', 'Štyri hory na výber, bez termínu a od jedného vleku. V druhej sezóne sa vo vedľajšej doline objaví konkurencia.', '')}
       ${Object.keys(SCENARIOS).map(id => { const c = SCENARIOS[id]; return row(id, c.n, c.d + ' Termín: ' + seasonsOf(c.lim) + '.', rec[id] ? starsHtml(rec[id].s) : HARD[c.hard]); }).join('')}
     </div>
     <div class="btns">
@@ -1617,10 +1628,12 @@ function showNewGame() {
   $('modal-card').focus({ preventScroll: true });
 }
 
-function freshGame(sc) {
+/* sc = scenár, mt = hora voľnej hry, sd = konkrétny tvar z ponuky */
+function freshGame(sc, mt, sd) {
   if (!S.over && !S.intro) slotPut(SLOT_BACKUP, packGame());        // nedotknutá hra zálohu neprepíše
   evLive = null;
-  newGame(1 + Math.floor(Math.random() * 9000), SCENARIOS[sc] ? sc : '');
+  newGame(sd || 1 + Math.floor(Math.random() * 9000), SCENARIOS[sc] ? sc : '', mt);
+  mtPick = null;
   if (S.sc) S.intro = false;
   saveLocal();
   afterLoad();
@@ -1719,9 +1732,12 @@ function bindUi() {
   $('modal-card').addEventListener('click', ev => {
     const b = ev.target.closest('[data-m]');
     if (!b) return;
-    if (b.dataset.m === 'new') { closeModal(); freshGame(); return; }
+    if (b.dataset.m === 'new') { closeModal(); freshGame('', S.mt); return; }
     if (b.dataset.m.startsWith('new:')) { closeModal(); freshGame(b.dataset.m.slice(4)); return; }
     if (b.dataset.m === 'scen') { showNewGame(); return; }
+    if (b.dataset.m === 'mts') { showMountains(); return; }
+    if (b.dataset.m === 'mtnew') { const y = $('modal-card').scrollTop; mtPick = null; showMountains(); $('modal-card').scrollTop = y; return; }
+    if (b.dataset.m.startsWith('mt:')) { const id = b.dataset.m.slice(3), m = mtPick && mtPick[id]; closeModal(); freshGame('', id, m ? m.sd : 0); return; }
     if (b.dataset.m === 'tech-index') { showTechIndex(); return; }
     if (b.dataset.m.startsWith('ev:')) { pickEvent(Number(b.dataset.m.slice(3))); return; }
     if (b.dataset.m.startsWith('tech:')) { showTech(b.dataset.m.slice(5)); return; }

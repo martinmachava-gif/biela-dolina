@@ -104,6 +104,7 @@ function cleanSave(raw) {
     d.rival = { size: num('size', 0, 100, 45), rep: num('rep', 0, 100, 60), cut: num('cut', 0, 1e6, 0), camp: num('camp', 0, 1e6, 0), loyal: num('loyal', 0, 1e6, 0),
       next: num('next', 0, 1e6, 0), own: R.own ? 1 : 0, drive: num('drive', 0, 3, 1), last: typeof R.last === 'string' ? R.last : '' };
   }
+  d.mt = has(MOUNTAINS, d.mt) ? d.mt : 'dolina';
   if (d.pj != null) {
     const J = isObj(d.pj) ? d.pj : {}, B = blankProj(), w = J.w;
     for (const k in PROJ) if (isObj(J.n) && isNum(J.n[k])) B.n[k] = clamp(Math.floor(J.n[k]), 0, PROJ[k].st.length);

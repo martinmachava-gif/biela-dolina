@@ -755,7 +755,7 @@ if (MODE3D) (() => {
   const OX0 = -24, OX1 = W + 24, OZ0 = -20, OZ1 = H + 18;
 
   function buildTerrain() {
-    R3.seed = seed; R3.pkKey = null;
+    R3.seed = worldKey(); R3.pkKey = null;
     for (const o of [ground, overlay, outer, litMesh, shadowMesh]) if (o) { scene.remove(o); if (o === ground || o === outer) o.geometry.dispose(); }
     const q = 4, nx = W * q, nz = H * q, pos = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), ind = [];
     for (let j = 0, p = 0, u = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -801,10 +801,10 @@ if (MODE3D) (() => {
     for (let z = OZ0; z < OZ1; z++) for (let x = OX0; x < OX1; x++) {
       if (x >= 0 && x < W && z >= 0 && z < H) continue;
       if (z >= H - 1 && z <= H + 1) continue;                                 // cesta údolím
-      if (fbm(x * 0.21 + 40, z * 0.21, seed + 53) < 0.47) continue;
+      if (fbm(x * 0.21 + 40, z * 0.21, seed + 53) < woodMin()) continue;
       for (let k = 0; k < 2; k++) {
         const tx = x + hash2(x * 3 + k, z, seed + 11), tz = z + hash2(x, z * 3 + k, seed + 17), y = hW(tx, tz);
-        if (y > HS * 0.78) continue;
+        if (y > HS * treeTop()) continue;
         R3.outerTrees.push(tx, y, tz, 0.55 + 0.4 * hash2(x + k, z + k, seed + 23));
       }
     }
@@ -816,8 +816,8 @@ if (MODE3D) (() => {
     for (let i = 0; i < pa.count; i++) {
       const x = pa.getX(i), z = pa.getZ(i), ev = clamp(hW(x, z) / HS, 0, 1.3);
       const gx = (hW(x + 0.5, z) - hW(x - 0.5, z)) / HS, gy = (hW(x, z + 0.5) - hW(x, z - 0.5)) / HS;
-      const forest = fbm(x * 0.21 + 40, z * 0.21, seed + 53) >= 0.47 && ev < 0.78 ? 1 : 0;
-      terrColor(ev, clamp(gx * 11 + (gy + 0.04) * 7.5, -1, 1), forest, vnoise(x * 1.9, z * 1.9, seed + 301), 0, clamp((ev - 0.8) * 4, 0, 1));
+      const forest = fbm(x * 0.21 + 40, z * 0.21, seed + 53) >= woodMin() && ev < treeTop() ? 1 : 0;
+      terrColor(ev, clamp(gx * 11 + (gy + 0.04) * 7.5, -1, 1), forest, vnoise(x * 1.9, z * 1.9, seed + 301), 0, clamp((ev - treeTop() - 0.02) * 4, 0, 1));
       ca.setXYZ(i, TC[0] / 255, TC[1] / 255, TC[2] / 255);
     }
     ca.needsUpdate = true;
@@ -1007,9 +1007,9 @@ if (MODE3D) (() => {
   }
   /* Ráno: ratrak zahladil upravené diely, čerstvý sneh zasypal aj zvyšok. */
   function newDayTracks() {
-    const key = seed + ':' + evDay();
+    const key = worldKey() + ':' + evDay();
     if (key === R3.trackDay) return;
-    const cont = R3.trackDay && R3.trackDay.split(':')[0] === String(seed);
+    const cont = R3.trackDay && R3.trackDay.split(':')[0] === String(worldKey());
     R3.trackDay = key;
     if (!cont || S.su) { wipeAll(1); return; }
     wipeAll(clamp(0.25 + (S.yesterday && S.weather.snowfall || 0) / 14, 0, 1));
@@ -1225,7 +1225,7 @@ if (MODE3D) (() => {
 
   /* Jemnejší kus terénu nad mapou, aby na ňom ležali zjazdovky zo štítu; hrubá sieť pod ním klesne. */
   function buildPeakGround() {
-    const key = peakOn() ? seed + ':' + S.pj.x : '';
+    const key = peakOn() ? worldKey() + ':' + S.pj.x : '';
     if (R3.pkKey !== key) {
       R3.pkKey = key; R3.pkLook = '';
       if (peakMesh) { gProj.remove(peakMesh); shadowMesh.remove(peakShadow); peakMesh.geometry.dispose(); peakMesh = null; }
@@ -1263,7 +1263,7 @@ if (MODE3D) (() => {
     for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
       const x = R3.pkX0 + (i + 0.5) / q, z = -PZ + (j + 0.5) / q, ev = clamp(hW(x, z) / HS, 0, 1.3);
       const gx = (hW(x + 0.5, z) - hW(x - 0.5, z)) / HS, gy = (hW(x, z + 0.5) - hW(x, z - 0.5)) / HS;
-      terrColor(ev, clamp(gx * 11 + (gy + 0.04) * 7.5, -1, 1), fbm(x * 0.21 + 40, z * 0.21, seed + 53) >= 0.47 && ev < 0.78 ? 1 : 0, vnoise(x * 1.9, z * 1.9, seed + 301), 0, clamp((ev - 0.8) * 4, 0, 1));
+      terrColor(ev, clamp(gx * 11 + (gy + 0.04) * 7.5, -1, 1), fbm(x * 0.21 + 40, z * 0.21, seed + 53) >= woodMin() && ev < treeTop() ? 1 : 0, vnoise(x * 1.9, z * 1.9, seed + 301), 0, clamp((ev - treeTop() - 0.02) * 4, 0, 1));
       img.data[o] = TC[0]; img.data[o + 1] = TC[1]; img.data[o + 2] = TC[2]; img.data[o + 3] = 255;
     }
     t.getContext('2d').putImageData(img, 0, 0);
@@ -1502,7 +1502,7 @@ if (MODE3D) (() => {
   };
 
   window.build3D = function () {
-    if (R3.seed !== seed) buildTerrain();
+    if (R3.seed !== worldKey()) buildTerrain();
     const su = !!S.su, look = su ? -1 : Math.round(S.snow);
     if (R3.su !== su) {                                                          // iné ročné obdobie: modely sa poskladajú nanovo
       R3.su = su;

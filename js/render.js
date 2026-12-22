@@ -124,7 +124,7 @@ function buildTerrainCache() {
     for (let q = Math.max(0, py - B); q <= Math.min(RH - 1, py + B); q++) { a += tmp[q * RW + px]; cnt++; }
     rk[p] = a / cnt;
   }
-  tcache = { seed, e, li, shd, g, nz, rk };
+  tcache = { key: worldKey(), e, li, shd, g, nz, rk };
 }
 
 /* Farba jedného bodu terénu: zem, sneh podľa hĺbky a svetla, vrhnutý tieň. Výsledok je v TC. */
@@ -158,7 +158,7 @@ function terrColor(ev, L, k, n, sd, rock) {
 
 function renderTerrain() {
   terrainDirty = false;
-  if (!tcache || tcache.seed !== seed) buildTerrainCache();
+  if (!tcache || tcache.key !== worldKey()) buildTerrainCache();
   const RW = W * TR, RH = H * TR, img = tctx.createImageData(RW, RH), d = img.data;
   const { e, li, shd, g, nz, rk } = tcache;
   for (let p = 0, o = 0; p < RW * RH; p++, o += 4) {

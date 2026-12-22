@@ -399,7 +399,7 @@ function ensureForecast() {
   if (!S.fc) S.fc = [];
   while (S.fc.length < 3) {
     const prev = S.fc.length ? S.fc[S.fc.length - 1] : S.weather;
-    S.fc.push(S.su ? genSummerWeather(prev) : genWeather(S.day + S.fc.length + 1, prev, scWarm()));
+    S.fc.push(S.su ? genSummerWeather(prev) : genWeather(S.day + S.fc.length + 1, prev, climNow()));
   }
 }
 
@@ -561,7 +561,7 @@ function endDay() {
   } else S.debtDays = 0;
   if (S.su && (S.su.d >= SUMMER_DAYS || S.su.last)) { endSummer(); return; }
   if (S.day >= SEASON_DAYS) { endSeason(); return; }
-  S.weather = S.fc && S.fc.length ? S.fc.shift() : S.su ? genSummerWeather(w) : genWeather(S.day, w, scWarm());
+  S.weather = S.fc && S.fc.length ? S.fc.shift() : S.su ? genSummerWeather(w) : genWeather(S.day, w, climNow());
   startDay();
   notify('day', { profit: inc - exp, vis: t.vis });
 }
@@ -572,7 +572,7 @@ function fixedCosts() {
   for (const l of S.lifts) if (!suIdle(l)) lifts += liftT(l).upkeep * (l.open ? 1 : 0.3) * (S.su ? SU.lift : 1);
   lifts = Math.round(lifts * maintLevel().cost * evMod('liftCost') * (1 - 0.015 * crew('vlekar') - 0.025 * crew('strojnik')));
   for (const b of S.buildings) buildings += bUpkeep(b);
-  const pistes = Math.round((S.su ? SU.piste : ECON.pisteUpkeep) * RS.total * (1 - 0.04 * crew('ratrak')));
+  const pistes = Math.round((S.su ? SU.piste : ECON.pisteUpkeep * careK()) * RS.total * (1 - 0.04 * crew('ratrak')));
   const staff = staffPay();
   const proj = Object.keys(PROJ).reduce((a, k) => a + projUpkeep(k), 0);
   return { lifts, buildings, admin: ECON.admin, pistes, staff, proj, sum: lifts + buildings + ECON.admin + pistes + staff + proj };
@@ -662,9 +662,10 @@ function depart(s) {
 function spawn(bus) {
   if (S.su) { spawnSummer(bus); return; }
   const kid = bus && bus.kids, r = kid ? 0.1 + Math.random() * 0.35 : Math.random();
+  const who = kid ? null : MT().who;
   const s = {
     x: BASE.x + 0.5 + (Math.random() - 0.5) * 4, y: BASE.y - 0.4, st: 'walk',
-    skill: r < 0.35 ? 0 : r < 0.8 ? 1 : 2, ci: Math.floor(Math.random() * JACKETS.length),
+    skill: r < (who ? who[0] : 0.35) ? 0 : r < (who ? who[1] : 0.8) ? 1 : 2, ci: Math.floor(Math.random() * JACKETS.length),
     sat: 50, energy: 0.75 + Math.random() * 0.25, hunger: Math.random() * 0.3,
     runs: 0, wait: 0, leave: false, val: 0, len: 0, q: 0, ph: Math.random() * 6.28, seen: {}, novel: 0, rk: 0, cm: {}, nm: kid ? Math.floor(Math.random() * 400) * 2146 + Math.floor(Math.random() * 185) : Math.floor(Math.random() * 1e6),     // deti zo zájazdu majú 9 až 13 rokov
     mf: {}, tr: [], eve: nightNow, sp: { ticket: bus ? bus.pr : nightNow ? nightPrice() : S.price }, t0: S.clock, wt: 0, km: 0, meals: 0,           // príčiny nálady, útrata, príchod, čakanie, kilometre
@@ -1056,7 +1057,8 @@ function simStep(dt) {
 /* ---------- Stavanie ---------- */
 
 function spend(c) { S.money -= c; S.tot.build += c; notify('built'); }
-const pisteCost = i => [150, 320, 520][terr[i]];
+const pisteCost = i => Math.round([150, 320, 520][terr[i]] * digK() / 10) * 10;
+const liftCost = (T, len) => Math.round((T.base + T.perTile * len) * digK() / 100) * 100;
 
 function paintPiste(x, y) {
   const i = idx(x, y);
@@ -1071,7 +1073,7 @@ function paintPiste(x, y) {
 
 function liftCheck(type, x1, y1, x2, y2) {
   const T = LIFT_TYPES[type], len = Math.hypot(x2 - x1, y2 - y1);
-  const cost = Math.round((T.base + T.perTile * len) / 100) * 100;
+  const cost = liftCost(T, len);
   const bad = msg => ({ ok: false, msg, cost, len });
   if (x1 === x2 && y1 === y2) return bad('vyber miesto hornej stanice');
   if (tileObj[idx(x2, y2)]) return bad('miesto je obsadené');
@@ -1243,10 +1245,24 @@ function startMarketing() {
 
 /* ---------- Nová hra ---------- */
 
-function newGame(sd, sc) {
+/* Dá sa na čerstvej hore zísť po prvej zjazdovke od vleku až do dediny? */
+function mapOk() {
+  for (let y = 18; y < 25; y++) if (elev[idx(25, y + 1)] > elev[idx(25, y)] + EPS) return false;
+  return true;
+}
+/* Náhodná hora daného druhu, na ktorej sa hra dá začať. */
+function pickSeed(m) {
+  let sd = 0;
+  for (let k = 0; k < 60; k++) { sd = 1 + Math.floor(Math.random() * 9000); genWorld(sd, m); if (mapOk()) break; }
+  return sd;
+}
+
+/* Scenáre sú postavené na pôvodnej hore, výber hory platí len pre voľnú hru. */
+function newGame(sd, sc, m) {
+  if (sc || !MOUNTAINS[m]) m = 'dolina';
   for (let tries = 0; tries < 40; tries++, sd++) {
-    genWorld(sd);
-    S = blankState(sd);
+    genWorld(sd, m);
+    S = blankState(sd, m);
     /* Dedina začína s jedným vlekom a krátkou zjazdovkou. */
     S.lifts.push({ id: S.nextId++, type: 'vlek', x1: 26, y1: 25, x2: 26, y2: 18, name: 'Vlek Lúčky', open: true, cost: 8200 });
     for (let y = 17; y <= 25; y++) { S.piste[idx(24, y)] = 1; S.piste[idx(25, y)] = 1; }
@@ -1267,7 +1283,8 @@ function adopt(d) {
   if (!S.pj) S.pj = blankProj();                 // hra uložená pred veľkými projektmi
   if (!S.years) S.years = statFromHist();        // hra uložená pred ročným prehľadom
   if (S.vil == null) { S.vil = vilCatch(); S.vilNext = 0; }
-  genWorld(S.seed);
+  if (!MOUNTAINS[S.mt]) S.mt = 'dolina';         // hra uložená pred výberom hory
+  genWorld(S.seed, S.mt);
   rebuildTileObj();
   startDay();
 }

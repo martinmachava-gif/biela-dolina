@@ -182,15 +182,64 @@ function fbm(x, y, sd) {
 }
 
 /* Výška v ľubovoľnom bode mapy (súradnice v dlaždiciach). Hore je vrchol, dole údolie. */
+let mtn = 'dolina';                             // hora, na ktorej sa hrá (kľúč v MOUNTAINS)
+const smooth = v => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
 function elevAt(x, y) {
   const t = clamp((H - 3.2 - y) / (H - 3.2), 0, 1);
   if (t <= 0) return 0;
   const cx = (x - W * 0.5) / (W * 0.5);
+  if (mtn !== 'dolina') return Math.max(0, MOUNTAINS[mtn].shape(x, y, t, clamp(cx, -1.2, 1.2)));
   const ridge = 0.72 + 0.28 * fbm(x * 0.085, y * 0.085, seed);
   const side = 1 - 0.26 * cx * cx;
   const bumps = (fbm(x * 0.13 + 9, y * 0.13, seed + 31) - 0.5) * 0.075 * Math.min(1, t * 4);
   return Math.max(0, Math.pow(t, 1.45) * ridge * side + bumps);
 }
+
+/* Hory, z ktorých si hráč vyberá. shape = výška pre t (0 dole, 1 hore) a cx (-1 až 1 zľava doprava), base = nadmorská výška
+   dediny, temp a snow = o koľko stupňov je inak a aká časť snehu napadne, dig a care = koľkokrát drahšia je stavba
+   na svahu a úprava zjazdoviek, who = hranice podielu začiatočníkov a pokročilých, wood a rock = od akej hodnoty šumu a výšky rastie les a začínajú skaly. */
+const MOUNTAINS = {
+  dolina: {
+    n: 'Biela dolina', hard: 1, base: 820, temp: 0, snow: 1, start: 52,
+    d: 'Vyvážená hora s každým druhom svahu. Najlepšia na prvú hru.'
+  },
+  luky: {
+    n: 'Široké lúky', hard: 2, peak: 0.7, base: 640, temp: 1.6, snow: 0.78, start: 54, dig: 0.85, care: 0.85, who: [0.5, 0.9], wood: 0.56, rock: 0.9, crag: 0.74,
+    d: 'Mierne svahy s malým lesom. Zjazdovky sú lacné a začiatočníci spokojní, leží však nízko, snehu padne menej a v decembri aj v marci sa rýchlo topí.',
+    tip: 'dole pri dedine býva snehu najmenej a bez neho hostia neprídu. Sleduj predpoveď a k dolnej časti zjazdovky postav snežné delo. Mierne svahy pritiahnu začiatočníkov, oplatí sa im požičovňa a škola.',
+    shape(x, y, t, cx) {
+      const roll = (fbm(x * 0.1 + 9, y * 0.1, seed + 31) - 0.5) * 0.11 * Math.min(1, t * 3);
+      const ex = 10 + 24 * hash2(3, 5, seed + 17), edge = 1 - smooth((Math.abs(x - ex) - 4) / 4);        // jediný strmý zráz
+      return Math.pow(t, 1.2) * (0.6 + 0.1 * fbm(x * 0.07, y * 0.07, seed)) * (1 - 0.1 * cx * cx) + roll + 0.1 * edge * smooth((t - 0.55) / 0.14);
+    }
+  },
+  kotol: {
+    n: 'Skalný kotol', hard: 3, peak: 1.05, base: 1080, temp: -2, snow: 1.15, start: 62, dig: 1.35, care: 1.5, who: [0.2, 0.64], wood: 0.5, rock: 0.62, crag: 0.6,
+    d: 'Vysoká a strmá, samá skala. Snehu je dosť a skúsení ju milujú, stavba je však drahá a miesta pre začiatočníkov málo.',
+    tip: 'mierny svah je len dole pri dedine, nechaj ho začiatočníkom. Drahé skaly obchádzaj a na strmé zjazdovky vyvez skúsených sedačkou.',
+    shape(x, y, t, cx) {
+      const rib = (fbm(x * 0.16 + 9, y * 0.1, seed + 31) - 0.5) * 0.13 * Math.min(1, t * 2.5);
+      return Math.pow(t * (1 + 0.1 * cx * cx), 1.55) * (0.82 + 0.24 * fbm(x * 0.085, y * 0.085, seed)) + rib;
+    }
+  },
+  sedla: {
+    n: 'Dve sedlá', hard: 2, peak: 0.8, base: 900, temp: -0.5, snow: 1, start: 52, dig: 1.15, care: 1.2, wood: 0.47, rock: 0.68, crag: 0.68,
+    d: 'Dva hrebene a medzi nimi údolie. Najlepšie svahy sú vzadu a domov sa odtiaľ obyčajne dostaneš len lanovkou cez predný hrebeň.',
+    tip: 'začni na prednom hrebeni. Do zadného údolia sa pusti, až keď máš na dve lanovky: jednu hore na zadný hrebeň a druhú, ktorá hostí vyvezie späť.',
+    shape(x, y, t, cx) {
+      const wob = (fbm(x * 0.09, 3, seed + 31) - 0.5) * 0.1, u = t + wob * smooth(t * 3) * (1 - t);
+      const pass = Math.max(1 - Math.abs(x - 12) / 5, 1 - Math.abs(x - 32) / 5, 0);                      // dve sedlá v prednom hrebeni
+      const top = 0.3 - 0.055 * smooth(pass), low = 0.205, back = 0.66 + 0.24 * fbm(x * 0.085, y * 0.085, seed);
+      const h = u < 0.36 ? top * Math.pow(Math.max(0, u) / 0.36, 1.1) : u < 0.5 ? lerp(top, low, smooth((u - 0.36) / 0.14)) : low + (back - low) * Math.pow((u - 0.5) / 0.5, 1.15);
+      return h + (fbm(x * 0.15 + 9, y * 0.13, seed + 31) - 0.5) * 0.09 * Math.min(1, t * 4);
+    }
+  }
+};
+const MT = () => MOUNTAINS[mtn];
+const digK = () => MT().dig || 1, careK = () => MT().care || 1;
+const woodMin = () => (MT().wood || 0.45) + 0.02, treeTop = () => Math.min(0.78, (MT().rock || 0.74) + 0.04);      // les za okrajom mapy
+/* Odlíši aj tú istú náhodu na inej hore; na pôvodnej ostáva samo číslo. */
+const worldKey = () => (mtn === 'dolina' ? seed : seed + mtn);
 
 /* Výška sveta v dlaždiciach, aj za okrajom mapy. */
 const HS = 10;                                  // výška vrcholu v dlaždiciach
@@ -206,15 +255,16 @@ const hW = (x, z) => elevAt(x, z) * HS + hOut(x, z);
 
 function groundAt(x, y, e) {
   if (y > H - 4.3) return 0;
-  const r = fbm(x * 0.16, y * 0.16, seed + 91);
-  if (e > 0.74 || (e > 0.5 && r > 0.66)) return 2;
+  const r = fbm(x * 0.16, y * 0.16, seed + 91), M = MT(), top = M.rock || 0.74;
+  if (e > top || (e > top - 0.24 && r > (M.crag || 0.66))) return 2;
   const f = fbm(x * 0.21 + 40, y * 0.21, seed + 53);
-  if (e < 0.7 && f > 0.45) return 1;
+  if (e < Math.min(0.7, top - 0.04) && f > (M.wood || 0.45)) return 1;
   return 0;
 }
 
-function genWorld(sd) {
+function genWorld(sd, m) {
   seed = sd;
+  mtn = MOUNTAINS[m] ? m : 'dolina';
   const grad = new Float32Array(N);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = idx(x, y), cx = x + 0.5, cy = y + 0.5;
@@ -232,7 +282,7 @@ function genWorld(sd) {
 /* Miestne názvy, podľa ktorých sa pomenúvajú nové lanovky. */
 const PLACES = ['Lúčky', 'Javorina', 'Priehyba', 'Grúň', 'Biela skala', 'Žľab', 'Zadná hoľa', 'Jelenia lúka', 'Kosodrevina', 'Predný úplaz', 'Medvedia', 'Kamenné', 'Smrekovec', 'Vyšná poľana', 'Sedlo', 'Rázsocha'];
 
-const elevM = i => Math.round(820 + elev[i] * ELEV_M);
+const elevM = i => Math.round(MT().base + elev[i] * ELEV_M);
 
 /* ---------- Kalendár a počasie ---------- */
 
@@ -255,17 +305,19 @@ function dayFactor(day) {
   return f;
 }
 const WARM = { temp: 3, snow: 0.7 };        // teplá zima: o koľko stupňov viac a aká časť bežného snehu napadne
-function genWeather(day, prev, warm) {
+/* Podnebie: teplejší alebo chladnejší scenár aj nadmorská výška hory. */
+const climate = (m, warm) => { const M = MOUNTAINS[m] || MOUNTAINS.dolina; return { temp: M.temp + (warm ? WARM.temp : 0), snow: M.snow * (warm ? WARM.snow : 1) }; };
+function genWeather(day, prev, cl) {
   const u = (day - 46) / 59;
   const seasonal = -6.5 + (u < 0 ? 6 : 12) * u * u;     // mierny december, odmäk v marci
-  let temp = seasonal + (Math.random() - 0.5) * 8 + (warm ? WARM.temp : 0);
+  let temp = seasonal + (Math.random() - 0.5) * 8 + (cl ? cl.temp : 0);
   if (prev) temp = temp * 0.65 + prev.temp * 0.35;
   temp = Math.round(temp);
   let type, snowfall = 0;
   const r = Math.random();
   if (r < 0.34) {
     if (temp <= 1) {
-      snowfall = Math.round((3 + Math.random() * Math.random() * 26) * (warm ? WARM.snow : 1));
+      snowfall = Math.round((3 + Math.random() * Math.random() * 26) * (cl ? cl.snow : 1));
       type = snowfall > 18 ? 'blizzard' : 'snow';
     } else type = 'rain';
   } else if (r < 0.72) type = 'sun';
@@ -290,12 +342,12 @@ function rebuildTileObj() {
   }
 }
 
-function blankState(sd) {
+function blankState(sd, m) {
   return {
-    v: 1, seed: sd, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
-    snow: 52, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
+    v: 1, seed: sd, mt: m, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
+    snow: MOUNTAINS[m].start, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
     marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
-    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj()
+    weather: genWeather(0, null, climate(m)), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj()
   };
 }
 
