@@ -533,9 +533,9 @@ function endDay() {
   S.best.vis = Math.max(S.best.vis, t.vis);
   for (const l of S.lifts) l.prev = { rides: l._rides || 0, wait: l._rides ? l._wsum / l._rides : 0, wmax: l._wmax || 0, qmax: l._qmax || 0, down: Math.round(l._down || 0), balk: l._balk || 0 };
   S.yesterday = t;
-  if (S.marketing > 0) S.marketing--;
   checkGoals();
-  scEvening();
+  scEvening();                                     // ešte s dnešnou reklamou, aby platil podiel, ktorý hráč celý deň videl
+  if (S.marketing > 0) S.marketing--;
   S.day++;
   if (S.money < -ECON.debtLimit) {
     S.debtDays = (S.debtDays || 0) + 1;

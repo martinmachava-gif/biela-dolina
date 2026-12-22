@@ -225,17 +225,18 @@ function dayFactor(day) {
   else if (day >= 76 && day <= 90) f *= 1.2;                  // jarné prázdniny
   return f;
 }
+const WARM = { temp: 3, snow: 0.7 };        // teplá zima: o koľko stupňov viac a aká časť bežného snehu napadne
 function genWeather(day, prev, warm) {
   const u = (day - 46) / 59;
   const seasonal = -6.5 + (u < 0 ? 6 : 12) * u * u;     // mierny december, odmäk v marci
-  let temp = seasonal + (Math.random() - 0.5) * 8 + (warm ? 3.5 : 0);
+  let temp = seasonal + (Math.random() - 0.5) * 8 + (warm ? WARM.temp : 0);
   if (prev) temp = temp * 0.65 + prev.temp * 0.35;
   temp = Math.round(temp);
   let type, snowfall = 0;
   const r = Math.random();
   if (r < 0.34) {
     if (temp <= 1) {
-      snowfall = Math.round((3 + Math.random() * Math.random() * 26) * (warm ? 0.6 : 1));
+      snowfall = Math.round((3 + Math.random() * Math.random() * 26) * (warm ? WARM.snow : 1));
       type = snowfall > 18 ? 'blizzard' : 'snow';
     } else type = 'rain';
   } else if (r < 0.72) type = 'sun';

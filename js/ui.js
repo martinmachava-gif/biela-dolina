@@ -913,7 +913,7 @@ function scTick() {
   const c = scNow(), win = S.sc.done === 'win';
   showModal(`<p class="eyebrow">Scenár · ${c.n}</p>
     <h2 id="modal-title">${win ? 'Zvládnuté!' : 'Termín uplynul'}</h2>
-    ${win ? `<p class="bigstars">${starsHtml(S.sc.stars)}</p><p>Všetky úlohy sú hotové na ${S.sc.day}. deň. ${S.sc.stars === 3 ? 'Rýchlejšie sa to dá len ťažko.' : 'Za tri hviezdy to treba stihnúť do ' + Math.floor(c.lim * 0.65) + '. dňa.'}</p>`
+    ${win ? `<p class="bigstars">${starsHtml(S.sc.stars)}</p><p>Všetky úlohy sú hotové na ${S.sc.day}. deň. ${S.sc.stars === 3 ? 'Rýchlejšie sa to dá len ťažko.' : 'Za tri hviezdy to treba stihnúť do ' + starDay(c, 3) + '. dňa.'}</p>`
     : `<p>Na všetky úlohy to tentoraz nestačilo:</p><div>${c.goals.map(g => `<div class="row"><span>${esc(g.t)}</span><span class="${g.ok() ? 'pos' : 'neg'}">${g.ok() ? 'splnené' : esc(g.now())}</span></div>`).join('')}</div>`}
     <p class="note">V stredisku môžeš pokračovať ďalej bez termínu.</p>
     <div class="btns"><button type="button" class="btn${win ? ' primary' : ''}" data-m="close">Hrať ďalej</button>

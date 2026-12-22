@@ -20,8 +20,8 @@ const SCENARIOS = {
   },
   tepla: {
     n: 'Teplá zima', lim: 105, noRival: true, hard: 2, warm: 1,
-    d: 'Meteorológovia hlásia najteplejšiu zimu za desaťročia. Sneh padá zriedka a často prší, bez snežných diel to nepôjde.',
-    setup: () => () => { S.money = 60000; S.snow = 40; },
+    d: 'Meteorológovia hlásia najteplejšiu zimu za desaťročia. Snehu padne menej a často prší. Dve snežné delá už stoja, ďalšie sa zídu.',
+    setup: () => (placeBuilding('delo', 23, 22) && placeBuilding('delo', 23, 18) ? () => { S.money = 60000; S.snow = 70; } : false),
     goals: [
       { t: 'Privítaj 9 000 hostí', now: () => S.tot.vis.toLocaleString('sk-SK'), ok: () => S.tot.vis >= 9000 },
       { t: 'Maj reputáciu aspoň 60', now: () => String(Math.round(S.rep)), ok: () => S.rep >= 60 }
@@ -39,17 +39,19 @@ const SCENARIOS = {
     ]
   },
   suboj: {
-    n: 'Súboj dolín', lim: 160, hard: 3,
+    n: 'Súboj dolín', lim: 160, star: [65, 110], hard: 3,
     d: RIVAL + ' má náskok, peniaze a každý druhý týždeň nový ťah. V regióne je miesto len pre jedného kráľa.',
     setup: () => () => { S.rival = newRival({ size: 45, rep: 64, drive: 1.6 }); },
     goals: [
-      { t: 'Drž podiel hostí aspoň 60 % desať dní po sebe', now: () => Math.round(marketShare() * 100) + ' %, ' + (S.sc.run || 0) + ' z 10 dní', ok: () => (S.sc.run || 0) >= 10 }
+      { t: 'Drž podiel hostí aspoň 60 % štrnásť dní po sebe', now: () => Math.round(marketShare() * 100) + ' %, ' + (S.sc.run || 0) + ' zo 14 dní', ok: () => (S.sc.run || 0) >= 14 }
     ],
     evening() { S.sc.run = marketShare() >= 0.6 ? (S.sc.run || 0) + 1 : 0; }
   }
 };
 const scNow = () => (S.sc && SCENARIOS[S.sc.id]) || null;
 const scWarm = () => { const c = scNow(); return !!(c && c.warm); };
+/* Posledný deň, keď sa ešte dajú získať tri, prípadne dve hviezdy. */
+const starDay = (c, n) => (c.star ? c.star[3 - n] : Math.floor(c.lim * (n === 3 ? 0.65 : 0.85)));
 const scLeft = () => SCENARIOS[S.sc.id].lim - evDay();
 
 /* Pripraví scenár na čerstvej mape. Vráti false, keď sa na túto horu nehodí. */
@@ -77,7 +79,7 @@ function scEvening() {
   const day = evDay() + 1;
   if (c.goals.every(g => g.ok())) {
     S.sc.done = 'win'; S.sc.day = day; S.sc.show = 1;
-    S.sc.stars = day <= c.lim * 0.65 ? 3 : day <= c.lim * 0.85 ? 2 : 1;
+    S.sc.stars = day <= starDay(c, 3) ? 3 : day <= starDay(c, 2) ? 2 : 1;
     scRecord(S.sc.id, S.sc.stars, day);
   } else if (day >= c.lim) { S.sc.done = 'lose'; S.sc.day = day; S.sc.show = 1; }
 }
