@@ -214,9 +214,12 @@ function resortStats() {
   const cnt = t => S.buildings.filter(b => b.type === t).length;
   const groomers = cnt('ratrak');
   const groomQ = openN ? clamp((30 + 50 * groomers) * (1 + 0.12 * crew('ratrak')) / openN, 0.35, 1) : 1;
-  const fair = Math.min(70, (6.5 + 0.055 * openN + 0.9 * liftScore + 2.5 * variety) * (0.7 + S.rep / 100 * 0.6) * (1 + 0.01 * crew('zachranar')));
+  const pk = projDraw();                            // Biely štít sa ráta ako ďalšie zjazdovky a lanovka
+  if (pk.open) liftScore += pk.ps;
+  const openX = openN + (pk.open && openN ? pk.px : 0);
+  const fair = Math.min(70 + (pk.open ? 6 : 0), (6.5 + 0.055 * openX + 0.9 * liftScore + 2.5 * variety) * (0.7 + S.rep / 100 * 0.6) * (1 + 0.01 * crew('zachranar')));
   const st = {
-    total, openN, by, variety, liftScore, liftsOk, groomQ, fair,
+    total, openN, openX, pk, by, variety, liftScore, liftsOk, groomQ, fair,
     parks: cnt('parkovisko'), hotels: cnt('hotel'), rentals: cnt('pozicovna'), cannons: cnt('delo'), schools: cnt('skola'), lights: cnt('svetlo'), groomers,
     parking: ECON.parkBase + ECON.parkAdd * cnt('parkovisko')
   };
@@ -371,24 +374,24 @@ const priceFactor = () => clamp(1.5 - 0.5 * Math.pow(S.price / RS.fair, 2), 0, 1
 
 function calcVisitors() {
   const st = RS, t = S.today;
-  t.cap = st.parking; t.parkFull = false; t.hotel = 0;
+  t.parkFull = false; t.hotel = 0; t.spa = 0; t.train = 0;
   if (!nodeLifts(0).length || st.openN === 0) { t.closed = true; return 0; }
   if (S.su) return summerVisitors();
   const df = dayFactor(S.day), pf = priceFactor();
-  let pot = 18 + 1.7 * Math.pow(st.openN, 0.9) + 6 * st.liftScore + 18 * st.variety;
+  let pot = 18 + 1.7 * Math.pow(st.openX, 0.9) + 6 * st.liftScore + 18 * st.variety;
   pot *= 0.3 + S.rep / 100 * 1.2;
   pot *= df * WEATHER[S.weather.type].vis;
   pot *= 0.3 + 0.7 * st.openN / Math.max(1, st.total);
   pot *= pf;
   if (S.marketing > 0) pot *= 1 + ECON.marketingBoost;
-  pot *= evMod('vis') * rivalFactor();
+  pot *= evMod('vis') * rivalFactor() * projVis();
   if (!st.rentals) pot *= 0.85;
   if (st.schools) pot *= 1.06;
   pot *= 0.9 + Math.random() * 0.2;
-  if (pot > st.parking * 1.08) t.parkFull = true;
+  if (pot > dayRoom() * 1.08) t.parkFull = true;
   const occ = Math.min(1, clamp(0.2 + S.rep / 100 * 0.85, 0, 1) * (df > 1 ? 1 : 0.7) * clamp(pf, 0.3, 1) * svcLevel('hotel').dem);
-  t.hotel = Math.round(st.hotels * ECON.hotelBeds * occ);
-  return Math.round(Math.min(pot, st.parking)) + t.hotel;
+  t.hotel = Math.round(st.hotels * ECON.hotelBeds * occ); t.spa = spaBeds(occ);
+  return dayTrain(Math.round(Math.min(pot, dayRoom()))) + t.hotel + t.spa;
 }
 
 /* Predpoveď na tri dni dopredu je presná: počasie sa žrebuje vopred. */
@@ -410,6 +413,7 @@ function startDay() {
   heatUse.fill(0); heatMood.fill(0);
   for (const b of S.buildings) { b._occ = 0; b._served = 0; b.day = { n: 0, inc: 0, full: 0 }; }
   liftWorks();
+  projWorks();
   teamMorning();
   /* Každá otvorená lanovka sa dnes môže pokaziť; prvé tri dni novej hry sú bez porúch. */
   const calm = S.season === 1 && S.day < 3, risk = maintLevel().risk * evMod('risk') * Math.max(0.25, 1 - 0.12 * crew('strojnik'));
@@ -527,6 +531,7 @@ function endDay() {
   teamEvening();
   if (!S.su) rivalEvening();
   villageEvening();
+  projEvening();
   if (fx.pistes) addExp('pistes', fx.pistes);
   if (S.loan > 0 && !S.su) addExp('interest', Math.round(S.loan * ECON.loanRate));
   if (S.money < 0) addExp('interest', Math.round(-S.money * ECON.overdraftRate));
@@ -569,7 +574,8 @@ function fixedCosts() {
   for (const b of S.buildings) buildings += bUpkeep(b);
   const pistes = Math.round((S.su ? SU.piste : ECON.pisteUpkeep) * RS.total * (1 - 0.04 * crew('ratrak')));
   const staff = staffPay();
-  return { lifts, buildings, admin: ECON.admin, pistes, staff, sum: lifts + buildings + ECON.admin + pistes + staff };
+  const proj = Object.keys(PROJ).reduce((a, k) => a + projUpkeep(k), 0);
+  return { lifts, buildings, admin: ECON.admin, pistes, staff, proj, sum: lifts + buildings + ECON.admin + pistes + staff + proj };
 }
 
 const summerBill = () => Math.round(fixedCosts().sum * ECON.summerDays + S.loan * ECON.loanRate * 30);
@@ -606,6 +612,11 @@ const GOALS = [
   { id: 'g17', t: 'Kúp konkurenčné stredisko', r: 25000, ok: () => !!(S.rival && S.rival.own) },
   { id: 'g18', t: 'Privítaj v lete 100 hostí za deň', r: 5000, ok: () => !!S.su && S.today.vis >= 100 },
   { id: 'g19', t: 'Postav všetky tri letné stavby', r: 8000, ok: () => ['bikepark', 'vyhliadka', 'lanpark'].every(k => S.buildings.some(b => b.type === k)) },
+  { id: 'g20', t: 'Vyvez na Biely štít 800 hostí za deň', r: 40000, pj: 'vrchol', ok: () => pN('vrchol') > 0 && S.today.pk >= 800 },
+  { id: 'g21', t: 'Privez vlakom 220 hostí za deň', r: 30000, pj: 'vlak', ok: () => pN('vlak') > 0 && S.today.train >= 220 },
+  { id: 'g22', t: 'Privítaj v kúpeľoch 180 hostí za deň', r: 35000, pj: 'kupele', ok: () => pN('kupele') > 0 && S.today.bath >= 180 },
+  { id: 'g23', t: 'Dokonči nové centrum dediny a maj reputáciu 80', r: 30000, pj: 'dedina', ok: () => pN('dedina') >= 3 && S.rep >= 80 },
+  { id: 'g24', t: 'Dokonči všetky štyri veľké projekty', r: 100000, pj: 1, ok: () => projAll() },
   { id: 'g14', t: 'Rozhodni 20 udalostí v stredisku', r: 5000, ok: () => S.ev.n >= 20 },
   { id: 'g10', t: 'Maj v pokladni 500 000 € a žiadny úver', r: 0, ok: () => S.money >= 500000 && S.loan === 0 }
 ];
@@ -641,6 +652,7 @@ function walkDown(s, penalty) {
   walkTo(s, BASE_PT.x + (Math.random() - 0.5) * 2, BASE_PT.y, 'node', 0);
 }
 function depart(s) {
+  if (pN('dedina')) mood(s, 'town', PJ.townMood[pN('dedina')]);
   S.today.gone++;
   S.today.sat += clamp(s.sat, 0, 100);
   if (s.sat > 75) complain('happy', s);
@@ -656,7 +668,7 @@ function spawn(bus) {
     sat: 50, energy: 0.75 + Math.random() * 0.25, hunger: Math.random() * 0.3,
     runs: 0, wait: 0, leave: false, val: 0, len: 0, q: 0, ph: Math.random() * 6.28, seen: {}, novel: 0, rk: 0, cm: {}, nm: kid ? Math.floor(Math.random() * 400) * 2146 + Math.floor(Math.random() * 185) : Math.floor(Math.random() * 1e6),     // deti zo zájazdu majú 9 až 13 rokov
     mf: {}, tr: [], eve: nightNow, sp: { ticket: bus ? bus.pr : nightNow ? nightPrice() : S.price }, t0: S.clock, wt: 0, km: 0, meals: 0,           // príčiny nálady, útrata, príchod, čakanie, kilometre
-    hg: !nightNow && Math.random() < (S.today.hotel || 0) / Math.max(1, S.today.expected || 1)   // býva v hoteli
+    hg: !nightNow && guestBed()   // býva v hoteli (1) alebo v kúpeľoch (2)
   };
   if (bus && bus.happy) mood(s, 'school', bus.happy);
   if (S.today.film) mood(s, 'event', S.today.film);
@@ -734,8 +746,10 @@ function atNodeNear(s) {
 }
 
 function atTop(s, l) {
+  if (l.peak) { peakTop(s); return; }
   mood(s, 'lift', liftComfort(l));
   if (s.k) { summerTop(s, l); if (tryFun(s, l.x2 + 0.5, l.y2 + 0.5, 'top', l.id)) return; }
+  if (tryPeak(s, l)) return;
   if (!s.leave && tryEat(s, l.x2 + 0.5, l.y2 + 0.5, 'top', l.id)) return;
   chooseRoute(s, l);
 }
@@ -840,6 +854,8 @@ function arrived(s) {
       s.st = 'fun'; s.t = BUILDINGS[s.arg.type].funTime * (0.8 + Math.random() * 0.4);
       return;
     case 'node': atNode(s, s.arg); return;
+    case 'peak': peakBoard(s); return;
+    case 'pback': { const l = liftById(s.arg); if (l) chooseRoute(s, l); else walkDown(s, false); return; }
     default: depart(s);
   }
 }
@@ -974,12 +990,18 @@ function updateSkier(s, dt) {
       s.t -= dt;
       if (s.t <= 0) doneFun(s);
       break;
+    case 'peak': peakMove(s, dt); break;
+    case 'hut':
+      s.t -= dt;
+      if (s.t <= 0) peakEat(s);
+      break;
   }
 }
 
 /* Jeden krok simulácie. Vráti true, ak sa práve skončil deň. */
 function simStep(dt) {
   S.clock += dt;
+  peakTok = Math.min(8, peakTok + dt * PJ.peakCap / 60);
   while (arrIdx < arrivals.length && arrivals[arrIdx] <= S.clock) { spawn(busAt.get(arrivals[arrIdx])); arrIdx++; }
   if (evTick()) return true;
   if (!nightTried && S.clock >= LIFT_CLOSE) { nightTried = true; startNight(); }
@@ -1192,6 +1214,7 @@ function loanMax() {
   let assets = 0;
   for (const l of S.lifts) assets += l.cost || 0;
   for (const b of S.buildings) assets += BUILDINGS[b.type].cost;
+  assets += projPaid();
   return Math.min(ECON.loanCap, Math.floor((ECON.loanBase + ECON.loanShare * assets) / LOAN_STEP) * LOAN_STEP);
 }
 /* Kampaň stojí necelú polovicu toho, čo môže priniesť, ak je pre nových hostí miesto. */
@@ -1241,6 +1264,7 @@ function adopt(d) {
   if (S.maint == null) S.maint = 1;
   if (!S.ev) S.ev = Object.assign(blankEvents(), { next: evDay() + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
+  if (!S.pj) S.pj = blankProj();                 // hra uložená pred veľkými projektmi
   if (!S.years) S.years = statFromHist();        // hra uložená pred ročným prehľadom
   if (S.vil == null) { S.vil = vilCatch(); S.vilNext = 0; }
   genWorld(S.seed);

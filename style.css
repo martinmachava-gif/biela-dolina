@@ -452,6 +452,13 @@ button.up:hover, button.up:focus-visible, button.up[aria-expanded="true"] { bord
 .up span:last-child { white-space: nowrap; color: var(--mute); font-variant-numeric: tabular-nums; }
 .up .cost { color: var(--sign) !important; font-weight: 700; }
 .up.done { border-style: dashed; color: var(--mute); }
+.up.pj { align-items: center; }
+.pjd { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--snow); margin-right: 8px; vertical-align: -1px; }
+.up .pjs { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.pips3 { display: inline-flex; gap: 3px; }
+.pips3 i { width: 9px; height: 6px; background: var(--line); transform: skewX(-18deg); }
+.pips3 i.on { background: var(--sign); }
+.pips3 i.now { background: var(--sign); opacity: 0.5; }
 .upbox { display: flex; flex-direction: column; gap: 5px; padding: 4px 9px 8px; }
 .lv { display: inline-flex; gap: 3px; vertical-align: middle; }
 .lv i { width: 9px; height: 9px; border-radius: 2px; background: var(--ink); border: 1px solid var(--line); }

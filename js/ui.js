@@ -58,6 +58,9 @@ notify = (kind, p) => {
     toast(p.t, p.good > 0 ? 'good' : 'warn'); logMsg(p.t);
   } else if (kind === 'village') {
     toast(p.t, 'good'); logMsg(p.t); staticDirty = true;
+  } else if (kind === 'proj') {
+    const msg = PROJ[p.k].n + ': ' + PROJ[p.k].st[p.i].n.toLowerCase() + ', hotové.';
+    toast(msg, 'good'); logMsg(msg); staticDirty = true;
   } else if (kind === 'upgraded') {
     const msg = p.l.name + ': hotové, ' + p.n.toLowerCase() + '.';
     toast(msg, 'good'); logMsg(msg);
@@ -177,6 +180,8 @@ function selectAt3D(ev) {
   if (w) { selectStaff(w, false); return; }
   const g = pickGuest3D(ev);
   if (g) { selectGuest(g); return; }
+  const p = !pickObj3D(ev) && pickProj3D(ev);
+  if (p) { projOpen = p; sel = null; setTab('goals'); return; }
   const t = tileAt(ev);
   if (t) applyTool(t, true);
 }
@@ -365,8 +370,8 @@ const OPINIONS = {
   nokids: ['Pre deti tu nič nie je.', -1],
   happy: ['Skvelý deň na svahu!', 1]
 };
-const INC_N = { ticket: 'Skipasy a lístky', bike: 'Požičané bicykle', fun: 'Vstupné na atrakcie', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', rival: RIVAL, event: 'Udalosti' };
-const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Zjazdovky a chodníky', admin: 'Správa strediska', staff: 'Zamestnanci', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
+const INC_N = { ticket: 'Skipasy a lístky', bike: 'Požičané bicykle', fun: 'Vstupné na atrakcie', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', pvrchol: 'Biely štít', pvlak: 'Lístky na vlak', pkupele: 'Horské kúpele', pdedina: 'Centrum dediny', rival: RIVAL, event: 'Udalosti' };
+const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Zjazdovky a chodníky', admin: 'Správa strediska', staff: 'Zamestnanci', pvrchol: 'Biely štít', pvlak: 'Železnica', pkupele: 'Horské kúpele', pdedina: 'Centrum dediny', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
 
 const workDay = l => l.work.done - (S.season - 1) * SEASON_DAYS - (S.off || 0);       // deň sezóny, keď lanovka pôjde s vylepšením
 
@@ -431,6 +436,10 @@ function guestState(g) {
   if (g.st === 'ski' && g.k) return (g.k === 'bic' ? 'jazdí na bicykli po ' : 'schádza pešo po ') + ['modrej', 'červenej', 'čiernej'][diff[g.cur] || 0] + ' zjazdovke';
   if (g.st === 'ski') return 'lyžuje po ' + ['modrej', 'červenej', 'čiernej'][diff[g.cur] || 0] + ' zjazdovke';
   if (g.st === 'eat') return 'je na jedle';
+  if (g.st === 'peak') return (g.k ? 'schádza zo štítu po ' : 'lyžuje zo štítu po ') + ['modrej', 'červenej', 'čiernej'][g.pr] + ' zjazdovke';
+  if (g.st === 'hut') return 'sedí v chate pod štítom';
+  if (g.then === 'peak') return 'prestupuje na kabínku Biely štít';
+  if (g.then === 'pback') return 'vracia sa zo štítu na hlavný kopec';
   if (g.then === 'queue') return 'ide k lanovke ' + ln(liftById(g.arg));
   if (g.then === 'eat') return 'ide sa najesť';
   if (g.then === 'fun') return g.arg.type === 'vyhliadka' ? 'ide na vyhliadku' : 'ide do lanového centra';
@@ -443,7 +452,7 @@ const guestWith = g => (guestAge(g) < 16 ? 's rodičmi' : ['na vlastnú päsť',
 const fem = g => /a$/.test(guestName(g));                    // ženské mená v zozname sa končia na a
 const adj = (g, stem) => stem + (fem(g) ? 'á' : 'ý');
 const MOOD_N = {
-  price: 'Cena lístka', ride: 'Jazdy na svahu', novel: 'Nové zjazdovky', safe: 'Horská služba', lift: 'Pohodlie lanoviek', queue: 'Čakanie v radoch', broken: 'Porucha lanovky',
+  price: 'Cena lístka', ride: 'Jazdy na svahu', novel: 'Nové zjazdovky', stit: 'Biely štít', town: 'Centrum dediny', safe: 'Horská služba', lift: 'Pohodlie lanoviek', queue: 'Čakanie v radoch', broken: 'Porucha lanovky',
   food: 'Jedlo', foodprice: 'Drahé jedlo', full: 'Plný bufet', hungry: 'Hlad', rental: 'Cena požičovne', school: 'Lekcia lyžovania',
   nobase: 'Pešo do dediny', nolift: 'Nedalo sa vyviezť hore', night: 'Večerná atmosféra', hike: 'Cesta dolu pešo', bike: 'Jazda na bicykli', peak: 'Výhľad zhora', view: 'Vyhliadka', ropes: 'Lanové centrum', nobike: 'Vypredaná požičovňa bicyklov', nokids: 'Nič pre deti',
   snow: 'Málo snehu', groom: 'Neupravené zjazdovky', event: 'Dnešná udalosť'
@@ -478,7 +487,8 @@ function spendHtml(g) {
   if (sp.rental) rows.push(['Požičovňa', sp.rental]);
   if (sp.school) rows.push(['Lekcia lyžovania', sp.school]);
   if (sp.food) rows.push(['Jedlo (' + g.meals + '×)', sp.food]);
-  if (g.hg) rows.push(['Noc v hoteli', svcPrice('hotel')]);
+  if (sp.peak) rows.push(['Príplatok na štít', sp.peak]);
+  if (g.hg) rows.push(g.hg === 2 ? ['Noc v kúpeľoch', PJ.bedRate[pN('kupele')]] : ['Noc v hoteli', svcPrice('hotel')]);
   const sum = rows.reduce((a, r) => a + r[1], 0);
   return rows.map(r => `<div class="row"><span>${r[0]}</span><span>${fmt(r[1])}</span></div>`).join('') +
     `<div class="row"><span><b>Spolu</b></span><span><b>${fmt(sum)}</b></span></div>`;
@@ -492,7 +502,7 @@ function guestCard(g) {
   const fav = VAL[g.skill].indexOf(Math.max(...VAL[g.skill]));
   return `<div class="card">
     <h4><i class="jacket" style="background:${JACKETS[g.ci]}"></i>${esc(guestName(g))}, ${guestAge(g)} rokov</h4>
-    <p class="note">Z ${guestTown(g)}, ${guestWith(g)}. ${g.hg ? 'Býva v hoteli' : 'Príchod autom'}, na svahu od ${clockStr(g.t0)}.</p>
+    <p class="note">Z ${guestTown(g)}, ${guestWith(g)}. ${g.hg === 2 ? 'Býva v kúpeľoch' : g.hg ? 'Býva v hoteli' : byTrain(g) ? 'Príchod vlakom' : 'Príchod autom'}, na svahu od ${clockStr(g.t0)}.</p>
     ${g.k ? `<div class="row"><span>Je tu</span><span>${SU_KINDS[g.k]}</span></div>` : ''}
     ${g.k ? (g.k === 'bic' ? `<div class="row"><span>Jazdí</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>` : '') : `<div class="row"><span>Lyžuje</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>`}
     ${g.k && g.k !== 'bic' ? '' : `<div class="row"><span>Najradšej má</span><span>${['modré', 'červené', 'čierne'][fav]} zjazdovky</span></div>`}
@@ -721,8 +731,10 @@ function panelResort() {
     if (S.su ? S.su.d + k + 1 >= SUMMER_DAYS || S.su.last : d >= SEASON_DAYS) return '';
     return `<div class="row"><span>${dateStr(d)}</span><span>${WEATHER[w.type].n}, ${temp(w.temp)}${w.snowfall ? ', +' + w.snowfall + ' cm' : ''}</span></div>`;
   }).join('');
+  const pw = S.pj.w;
   return `${selCard()}
   ${summerSection()}
+  ${pw ? `<section><h3>Stavia sa</h3><div class="evrow"><span>${PROJ[pw.k].n}: ${PROJ[pw.k].st[pN(pw.k)].n.toLowerCase()}</span><span>${projWhen()}</span></div></section>` : ''}
   ${eventSection()}
   <section><h3>Zjazdovky</h3>
     <div class="dots">
@@ -785,6 +797,7 @@ function panelMoney() {
     ${fx.pistes ? `<div class="row"><span>${S.su ? 'Kosenie a chodníky' : 'Úprava zjazdoviek'}</span><span>${fmt(fx.pistes)}</span></div>` : ''}
     <div class="row"><span>Správa strediska</span><span>${fmt(fx.admin)}</span></div>
     ${fx.staff ? `<div class="row"><span>Zamestnanci</span><span>${fmt(fx.staff)}</span></div>` : ''}
+    ${fx.proj ? `<div class="row"><span>Veľké projekty</span><span>${fmt(fx.proj)}</span></div>` : ''}
     <div class="row total"><span>Spolu denne</span><span>${fmt(fx.sum)}</span></div>
     <div class="row"><span>Na pokrytie treba</span><span>${Math.ceil(fx.sum / S.price)} hostí denne</span></div>
     <div class="row"><span>Údržba po zime</span><span>${S.su ? 'zaplatená' : fmt(summerBill())}</span></div>
@@ -835,6 +848,7 @@ function panelGuests() {
     <div class="row"><span>Prišlo / čaká sa</span><span data-live="tvis"></span></div>
     <div class="row"><span>Práve na svahu</span><span data-live="now"></span></div>
     <div class="row"><span>Miest na parkovisku</span><span>${RS.parking}</span></div>
+    ${trainCap() ? `<div class="row"><span>Miest vo vlaku</span><span>${trainCap()}</span></div>` : ''}
     ${S.today.parkFull ? '<p class="note">Parkovisko je plné, časť hostí sa otočila. Pomôže ďalšie parkovisko alebo hotel.</p>' : ''}
     ${S.today.closed ? '<p class="note">Stredisko je dnes zatvorené.</p>' : ''}
     <div class="btns">
@@ -976,9 +990,72 @@ function showScenarioIntro() {
     <div class="btns"><button type="button" class="btn primary" data-m="close">Začať</button></div>`);
 }
 
+/* ---------- Veľké projekty ---------- */
+
+let projOpen = null;
+/* Kedy bude rozostavaná etapa hotová, slovami. */
+const projWhen = () => { const n = projLeft(); return n ? 'hotové o ' + evDays(n) : S.su ? 'hotové pred zimou' : 'hotové cez jar'; };
+/* Čo projekt práve robí: riadky do rozbalenej karty. */
+function projRows(k) {
+  const v = pN(k), t = S.today, y = S.yesterday, c = PJ_CAT[k], out = [];
+  if (!v) return '';
+  if (k === 'vrchol') { const l = peakLink(); out.push(['Prestup z lanovky', l ? esc(l.name) : 'chýba'], ['Dnes na štíte', '<span data-live="pj-pk"></span>'], ['Svahy', RS.pk.open ? 'otvorené' : nightNow || S.clock > LIFT_CLOSE - 60 ? 'na dnes zavreté' : !l ? 'nedostupné' : S.weather.type === 'blizzard' ? 'zavreté pre fujavicu' : 'málo snehu']); }
+  if (k === 'vlak') out.push(['Vlakom dnes', (t.train || 0) + ' z ' + trainCap()]);
+  if (k === 'kupele') { out.push(['Včera v bazénoch', y ? (y.bath || 0) + ' z ' + PJ.bathCap : '–']); if (v > 1) out.push(['Obsadené lôžka', (t.spa || 0) + ' z ' + PJ.beds[v]]); }
+  if (k === 'dedina') out.push(['Útrata na hosťa', PJ.town[v].toLocaleString('sk-SK', { minimumFractionDigits: 2 }) + ' €']);
+  if (y && (y.inc[c] || y.exp[c])) out.push(['Včerajšie príjmy', fmt(y.inc[c] || 0)], ['Včerajšia prevádzka', fmt(y.exp[c] || 0)]);
+  return out.map(r => `<div class="row"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('') + (k === 'vrchol' && !peakLink() ? '<p class="note">Na štít sa hostia nedostanú. Musí jazdiť sedačka alebo kabínka, ktorá končí hore blízko prestupnej stanice.</p>' : '');
+}
+function projCard(k) {
+  const P = PROJ[k], v = pN(k), w = S.pj.w, mine = !!w && w.k === k, on = projOpen === k, c = projCheck(k), e = P.st[v], n = P.st.length, g = GOALS.find(q => q.id === P.goal);
+  const st = mine ? 'stavia sa' : v >= n ? 'hotové' : v ? v + ' z ' + n + ' etáp' : c.need ? 'zamknuté' : 'od ' + fmt(P.st[0].c);
+  let h = `<button type="button" class="up pj" data-act="proj-open" data-k="${k}" aria-expanded="${on}"><span><i class="pjd" style="background:${P.col}"></i>${P.n}</span><span class="pjs">${v || mine ? `<span class="pips3" aria-hidden="true">${P.st.map((q, i) => `<i class="${i < v ? 'on' : mine && i === v ? 'now' : ''}"></i>`).join('')}</span>` : ''}${st}</span></button>`;
+  if (!on) return h;
+  h += `<div class="upbox"><p class="note">${P.d}</p>${projRows(k)}`;
+  h += P.st.map((q, i) => `<div class="up${i < v ? ' done' : ''}"><span>${i + 1}. ${q.n}</span><span>${i < v ? 'hotové' : mine && i === v ? projWhen() : fmt(q.c)}</span></div>`).join('');
+  if (e && !mine) {
+    const left = S.money - e.c, bill = summerBill();
+    h += `<p class="note">${e.d}</p><div class="row"><span>Stavba</span><span>${evDays(e.days)}</span></div><div class="row"><span>Prevádzka</span><span>+${fmt(e.up)} denne</span></div>`;
+    if (c.ok) h += `<p class="note">Po objednaní ti ostane ${fmt(left)}.${!S.su && left < bill * 1.2 ? (SEASON_DAYS - S.day <= 21 ? ` <b>Pozor, o ${evDays(SEASON_DAYS - S.day)} sa končí zima a údržba po nej bude stáť ${fmt(bill)}.</b>` : ` Rátaj s tým, že údržba po zime bude stáť ${fmt(bill)}.`) : ''}</p>`;
+    h += c.need ? `<p class="note"><b>${c.msg}</b></p>` : `<div class="btns"><button type="button" class="btn primary" data-act="proj-buy" data-k="${k}"${c.ok ? '' : ' disabled'}>${c.ok ? 'Objednať za ' + fmt(e.c) : c.msg.charAt(0).toUpperCase() + c.msg.slice(1)}</button></div>`;
+  }
+  if (g) h += `<div class="goal${S.goals[g.id] ? ' done' : ''}"><span class="box"></span><span><span class="gt">${esc(g.t)}</span><span class="rw">odmena ${fmt(g.r)}</span></span></div>`;
+  if (MODE3D && (v || mine)) h += `<div class="btns"><button type="button" class="btn" data-act="proj-show" data-k="${k}">Ukázať na mape</button></div>`;
+  return h + '</div>';
+}
+function projHtml() {
+  if (S.sc && !S.sc.done) return '';
+  if (S.season < 2) return '<section><h3>Veľké projekty</h3><p class="note">V druhej sezóne sa tu otvoria štyri veľké stavby: druhý vrchol, železnica, kúpele a nové centrum dediny.</p></section>';
+  return `<section><h3>Veľké projekty</h3><p class="note">Stavby na viac sezón. Naraz sa stavia jedna etapa.</p><div class="ups">${Object.keys(PROJ).map(projCard).join('')}</div></section>`;
+}
+const PROJ_VIEW = { vrchol: () => [S.pj.x, -4.5, 15], vlak: () => [TRAIN_PT.x - 1, 30, 11], kupele: () => [33.4, 31, 10], dedina: () => [23.2, 28.8, 9] };
+function projShow(k) {
+  if (!MODE3D) return;
+  const [x, z, d] = PROJ_VIEW[k]();
+  R3.follow = null;
+  cam.pitch = 0.5; cam.yaw = Math.round(camNow.yaw / (2 * Math.PI)) * 2 * Math.PI; cam.dist = d;
+  focus3D(x, z, d);
+}
+/* Všetky projekty hotové: ukáže sa raz, keď nie je otvorené iné okno. */
+function checkProjFin() {
+  if (!S.pj || S.pj.fin || modalOpen || S.over || !projAll()) return;
+  S.pj.fin = 1;
+  const v = S.hist.reduce((a, h) => a + h.vis, 0);
+  showModal(`<p class="eyebrow">${dateStr(calDay())} · ${S.season}. sezóna</p>
+    <h2 id="modal-title">Z doliny je veľké stredisko</h2>
+    <p>Na štít jazdí kabínka, pod svah chodí vlak, v kúpeľoch sa parí a v dedine hrá hudba. Všetky štyri veľké projekty stoja.</p>
+    <div>
+      <div class="row"><span>Do projektov išlo</span><span>${fmt(projPaid())}</span></div>
+      <div class="row"><span>Najviac hostí za deň</span><span>${S.best.vis}</span></div>
+      <div class="row"><span>Reputácia</span><span>${Math.round(S.rep)}</span></div>
+    </div>
+    <p class="note">Hra pokračuje, ako dlho chceš. Čo zarába najviac, ukáže ročný prehľad.</p>
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Hrať ďalej</button><button type="button" class="btn" data-m="stats">Ročný prehľad</button></div>`);
+}
+
 function panelGoals() {
   const done = GOALS.filter(g => S.goals[g.id]).length;
-  return `${scenarioHtml()}${rivalHtml()}<section><h3>Ciele: ${done} z ${GOALS.length}</h3>
+  return `${scenarioHtml()}${projHtml()}${rivalHtml()}<section><h3>Ciele: ${done} z ${GOALS.length}</h3>
     ${GOALS.map(g => `<div class="goal${S.goals[g.id] ? ' done' : ''}"><span class="box"></span>
       <span><span class="gt">${esc(g.t)}</span>${g.r ? `<span class="rw">odmena ${fmt(g.r)}</span>` : ''}</span></div>`).join('')}
   </section>
@@ -993,6 +1070,7 @@ function liveVals() {
   v.tinc = fmt(sumVals(t.inc));
   v.tvis = t.vis + ' / ' + (t.expected || 0);
   v.now = String(skiers.length);
+  v['pj-pk'] = (t.pk || 0) + ' hostí';
   if (S.su) for (const k in SU_KINDS) v['su-' + k] = String(t[k] || 0);
   if (sel && sel.k === 'g') {
     const g = sel.o;
@@ -1046,7 +1124,7 @@ function liveVals() {
       v['b-inc'] = fmt(inc);
       v['b-profit'] = signed(inc - bUpkeep(b) * cnt);
     } else if (B.su) Object.assign(v, summerLive(b));
-    else if (b.type === 'parkovisko') v['b-use'] = Math.max(0, t.vis - (t.hotel || 0)) + ' z ' + RS.parking;
+    else if (b.type === 'parkovisko') v['b-use'] = Math.max(0, t.vis - (t.hotel || 0) - (t.spa || 0) - (t.train || 0)) + ' z ' + RS.parking;
   }
   if (tab === 'resort') for (const b of S.buildings) if (BUILDINGS[b.type].cap) v['f' + b.id] = foodRowText(b);
   v['night-now'] = S.today.night ? S.today.nightVis + ' hostí z ' + (S.today.nightExp || 0) + (nightNow ? '' : ', skončené')
@@ -1097,6 +1175,13 @@ function panelAction(act, el) {
       rivalAsk = false;
       if (buyRival()) { toast(RIVAL + ' je tvoje. Každý večer z neho príde podiel zo zisku.', 'good'); logMsg('Kúpené konkurenčné stredisko ' + RIVAL + '.'); }
       break;
+    case 'proj-open': projOpen = projOpen === el.dataset.k ? null : el.dataset.k; break;
+    case 'proj-buy': {
+      const k = el.dataset.k, e = PROJ[k].st[pN(k)];
+      if (projStart(k)) toast('Objednané: ' + PROJ[k].n + ', ' + e.n.toLowerCase() + '. Stavať sa začne v noci.', 'good');
+      break;
+    }
+    case 'proj-show': projShow(el.dataset.k); break;
     case 'team-open':
       teamOpen = teamOpen === el.dataset.r ? null : el.dataset.r;
       break;
@@ -1255,6 +1340,7 @@ function showHelp() {
       <li><span><b>Väčšiemu stredisku pomôžu ľudia.</b> V karte Ľudia vyberieš z uchádzačov na päť miest. V malom stredisku sa ich mzda ešte nevráti.</span></li>
       <li><span><b>V lete sa nemusí zatvárať.</b> Po zime môžeš na dva týždne pustiť sedačku či kabínku turistom a cyklistom. Vyhliadka, lanové centrum a bikepark ich prilákajú viac.</span></li>
       <li><span><b>Nie si tu jediný.</b> V druhej sezóne otvoria vo vedľajšej doline konkurenčné stredisko. Kto má navrch, uvidíš v karte Ciele.</span></li>
+      <li><span><b>Keď už všetko stojí, začni vo veľkom.</b> Od druhej sezóny sú v karte Ciele štyri veľké projekty: druhý vrchol, železnica, kúpele a nové centrum dediny.</span></li>
       <li><span><b>Pozri sa, čo zarába.</b> Ročný prehľad v karte Financie porovná sezóny, zimu s letom aj jednotlivé odvetvia.</span></li>
       <li><span><b>Pomýliť sa môžeš.</b> Krok späť vráti dnešnú stavbu, zjazdovku aj búranie za plnú sumu. Ráno už platí všetko natrvalo.</span></li>
     </ol>
@@ -1572,7 +1658,7 @@ function frame(now) {
   if (staticDirty) drawStatic();
   draw(dtR);
   sndUpdate(dtR, modalOpen || S.over);
-  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); }
+  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); checkProjFin(); }
   requestAnimationFrame(frame);
 }
 

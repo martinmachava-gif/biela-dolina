@@ -433,6 +433,13 @@ function drawVillage(c) {
   /* námestie */
   c.fillStyle = 'rgba(96,106,122,.5)';
   c.fillRect((BASE.x - 1.9) * s, (BASE.y - 0.75) * s, 4.8 * s, 0.5 * s);
+  if (pN('dedina')) {                                                             // nové centrum: dlažba v oblúkoch
+    c.fillStyle = '#b9ad9c'; c.fillRect(20.35 * s, 26.95 * s, 4.55 * s, 0.98 * s);
+    c.strokeStyle = 'rgba(92,78,64,.45)'; c.lineWidth = Math.max(1, s * 0.018); c.beginPath();
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 30; x++) { const px = 20.35 + (x + (y % 2) * 0.5) * 0.15; if (px + 0.15 > 24.9) continue; c.moveTo(px * s, (27.09 + y * 0.14) * s); c.quadraticCurveTo((px + 0.075) * s, (26.99 + y * 0.14) * s, (px + 0.15) * s, (27.09 + y * 0.14) * s); }
+    c.stroke();
+    c.strokeStyle = '#8f8373'; c.lineWidth = s * 0.04; c.strokeRect(20.35 * s, 26.95 * s, 4.55 * s, 0.98 * s);
+  }
   for (const [x, y, w, h, wall, roof, ch] of VILLAGE) {
     if (MODE3D) { boxShadow(c, (x - w / 2) * s, (x + w / 2) * s, (y - 0.05) * s, (h + w * 0.3) * s); continue; }
     drawHouse(c, x * s, y * s, w * s, h * s, wall, roof, s);
@@ -921,7 +928,7 @@ function draw(dtR) {
 
   /* autá na parkoviskách podľa toho, koľko hostí je práve v stredisku */
   if (carSlots.length && RS) {
-    const n = Math.min(carSlots.length, Math.round(carSlots.length * clamp(skiers.length / Math.max(1, RS.parking), 0, 1)));
+    const n = Math.min(carSlots.length, Math.round(carSlots.length * clamp(skiers.length * (1 - trainShare()) / Math.max(1, RS.parking), 0, 1)));
     for (let ci = 0; ci < CARS.length; ci++) {
       c.fillStyle = CARS[ci];
       c.beginPath();
@@ -990,7 +997,7 @@ function draw(dtR) {
   const shP = new Path2D(), skiP = new Path2D();
   for (const k of skiers) {
     k._dr = 0;
-    if (k.st === 'eat' || k.st === 'fun' || k.st === 'gone') continue;
+    if (k.st === 'eat' || k.st === 'hut' || k.st === 'fun' || k.st === 'gone') continue;
     let px = k.x * s, py = k.y * s;
     if (k.st === 'ride' && k.lift) {
       if (k.lift.type === 'kabinka') continue;                       // sedia v kabínke

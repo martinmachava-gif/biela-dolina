@@ -81,7 +81,7 @@ function genSummerWeather(prev) {
 const viewLift = b => S.lifts.find(l => l.type !== 'vlek' && Math.hypot(l.x2 - b.x, l.y2 - b.y) <= SU.viewReach);
 /* Čo láka ktorých hostí. Druhá rovnaká stavba pridá menej než prvá. */
 function summerDraw(st) {
-  const n = t => S.buildings.filter(b => b.type === t).length, top = S.lifts.reduce((a, l) => (l._acc ? Math.max(a, elev[idx(l.x2, l.y2)]) : a), 0);
+  const n = t => S.buildings.filter(b => b.type === t).length, top = S.lifts.reduce((a, l) => (l._acc ? Math.max(a, elev[idx(l.x2, l.y2)]) : a), 0) + (st.pk.open ? 0.25 : 0);
   const views = S.buildings.filter(b => b.type === 'vyhliadka' && viewLift(b)).length, food = S.buildings.some(b => BUILDINGS[b.type].cap && !b.off) ? 1 : 0.8;
   const bikes = n('bikepark'), parks = n('lanpark'), len = Math.min(1.3, Math.pow(st.openN / 60, 0.6));
   return {
@@ -97,14 +97,14 @@ function summerFair(st) {
 }
 function summerVisitors() {
   const st = RS, t = S.today, df = dayFactor(calDay()), pf = priceFactor(), d = st.su;
-  let k = (0.35 + S.rep / 100 * 1.15) * df * (S.weather.type === 'rain' ? 0.35 : WEATHER[S.weather.type].vis) * pf * evMod('vis') * (0.9 + Math.random() * 0.2);
+  let k = projVis() * (0.35 + S.rep / 100 * 1.15) * df * (S.weather.type === 'rain' ? 0.35 : WEATHER[S.weather.type].vis) * pf * evMod('vis') * (0.9 + Math.random() * 0.2);
   if (S.marketing > 0) k *= 1 + ECON.marketingBoost;
   t.mix = [d.pes, d.bic, d.rod];
   const pot = (d.pes + d.bic + d.rod) * k;
-  if (pot > st.parking * 1.08) t.parkFull = true;
+  if (pot > dayRoom() * 1.08) t.parkFull = true;
   const occ = Math.min(1, clamp(0.15 + S.rep / 100 * 0.7, 0, 1) * (df > 1 ? 1 : 0.75) * svcLevel('hotel').dem);
-  t.hotel = Math.round(st.hotels * ECON.hotelBeds * occ);
-  return Math.round(Math.min(pot, st.parking)) + t.hotel;
+  t.hotel = Math.round(st.hotels * ECON.hotelBeds * occ); t.spa = spaBeds(occ);
+  return dayTrain(Math.round(Math.min(pot, dayRoom()))) + t.hotel + t.spa;
 }
 
 /* Odhad pred otvorením leta: hostia a výsledok v priemerný deň pri dnešnom stave strediska. */
@@ -131,7 +131,7 @@ function spawnSummer(bus) {
     nm: kid ? Math.floor(Math.random() * 400) * 2146 + Math.floor(Math.random() * 185) : Math.floor(Math.random() * 1e6),
     mf: {}, tr: [], eve: false, sp: { ticket: pr }, t0: S.clock, wt: 0, km: 0, meals: 0, done: {},
     want: k === 'rod' ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),       // koľkokrát chce ísť pešo dolu; cyklista jazdí, kým vládze
-    hg: Math.random() < (t.hotel || 0) / Math.max(1, t.expected || 1)
+    hg: guestBed()
   };
   if (t.film) mood(s, 'event', t.film);
   const ratio = pr / RS.fair;

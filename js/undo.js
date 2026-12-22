@@ -23,6 +23,7 @@ function undoName(a) {
     case 'l-': return 'zbúraná ' + a.l.name;
     case 'b+': return BUILDINGS[a.b.type].name;
     case 'b-': return 'búranie, ' + BUILDINGS[a.b.type].name.toLowerCase();
+    case 'pj': return PROJ[a.key].n + ', ' + PROJ[a.key].st[pN(a.key)].n.toLowerCase();
     default: return LIFT_UPS[a.l.type][a.key].n;
   }
 }
@@ -39,6 +40,7 @@ function undoLast() {
   else if (a.k === 'p-') for (const i of a.t) S.piste[i] = 1;
   else if (a.k === 'l+') { d -= removeLift(a.l); for (const i of a.p) S.piste[i] = 1; }
   else if (a.k === 'b+') d -= removeBuilding(a.b);
+  else if (a.k === 'pj') projUndo(a);
   else if (a.k === 'up') { delete a.l.work; a.l.cost -= a.c; }
   else {
     d = -a.c;
@@ -46,7 +48,7 @@ function undoLast() {
     rebuildTileObj();
   }
   S.money += d;
-  if (a.k === 'p+' || a.k === 'l+' || a.k === 'b+' || a.k === 'up') S.tot.build -= a.c;
+  if (a.k === 'p+' || a.k === 'l+' || a.k === 'b+' || a.k === 'up' || a.k === 'pj') S.tot.build -= a.c;
   navDirty = true; staticDirty = true; panelDirty = true;
   return { ok: true, name, money: a.k === 'l-' || a.k === 'b-' ? -a.c : a.c };
 }

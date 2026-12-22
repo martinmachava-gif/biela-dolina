@@ -104,6 +104,15 @@ function cleanSave(raw) {
     d.rival = { size: num('size', 0, 100, 45), rep: num('rep', 0, 100, 60), cut: num('cut', 0, 1e6, 0), camp: num('camp', 0, 1e6, 0), loyal: num('loyal', 0, 1e6, 0),
       next: num('next', 0, 1e6, 0), own: R.own ? 1 : 0, drive: num('drive', 0, 3, 1), last: typeof R.last === 'string' ? R.last : '' };
   }
+  if (d.pj != null) {
+    const J = isObj(d.pj) ? d.pj : {}, B = blankProj(), w = J.w;
+    for (const k in PROJ) if (isObj(J.n) && isNum(J.n[k])) B.n[k] = clamp(Math.floor(J.n[k]), 0, PROJ[k].st.length);
+    if (isNum(J.x)) B.x = clamp(J.x, 8, W - 8);
+    if (isObj(w) && has(PROJ, w.k) && B.n[w.k] < PROJ[w.k].st.length && isNum(w.s) && isNum(w.from) && isNum(w.done)) B.w = { k: w.k, s: w.s, from: w.from, done: w.done };
+    if (B.x == null && (B.n.vrchol || (B.w && B.w.k === 'vrchol'))) B.x = W / 2;
+    B.fin = J.fin ? 1 : 0;
+    d.pj = B;
+  }
   if (d.sc != null) {
     const c = d.sc;
     if (isObj(c) && typeof c.id === 'string' && has(SCENARIOS, c.id)) d.sc = { id: c.id, done: ['win', 'lose'].includes(c.done) ? c.done : '', day: isNum(c.day) ? c.day : 0, stars: [1, 2, 3].includes(c.stars) ? c.stars : 0, run: isNum(c.run) ? c.run : 0, show: c.show ? 1 : 0 };

@@ -192,6 +192,18 @@ function elevAt(x, y) {
   return Math.max(0, Math.pow(t, 1.45) * ridge * side + bumps);
 }
 
+/* Výška sveta v dlaždiciach, aj za okrajom mapy. */
+const HS = 10;                                  // výška vrcholu v dlaždiciach
+/* Krajina za okrajom mapy: kopce, ktoré uzatvárajú dolinu. */
+function hOut(x, z) {
+  const dx = x < 0 ? -x : x > W ? x - W : 0, dn = z < 0 ? -z : 0, ds = z > H + 1.5 ? z - H - 1.5 : 0;
+  if (!dx && !dn && !ds) return 0;
+  const n = fbm(x * 0.11 + 70, z * 0.11, seed + 500);
+  const sm = (v, a) => { const t = clamp(v / a, 0, 1); return t * t * (3 - 2 * t); };
+  return sm(dn, 8) * (1.2 + 5.5 * n) + sm(dx, 10) * (0.4 + 4.5 * n) * sm(H - 1 - z, 6) + sm(ds, 10) * (0.5 + 5 * n);
+}
+const hW = (x, z) => elevAt(x, z) * HS + hOut(x, z);
+
 function groundAt(x, y, e) {
   if (y > H - 4.3) return 0;
   const r = fbm(x * 0.16, y * 0.16, seed + 91);
@@ -283,7 +295,7 @@ function blankState(sd) {
     v: 1, seed: sd, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
     snow: 52, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
     marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
-    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: []
+    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj()
   };
 }
 

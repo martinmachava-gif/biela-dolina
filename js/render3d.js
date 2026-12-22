@@ -4,7 +4,6 @@
    všetko ostatné sú modely poskladané z kociek, valcov a ihlanov.
    Súradnice: x a z sú dlaždice mapy, y je výška. */
 
-const HS = 10;                                  // výška vrcholu v dlaždiciach
 const OS = 24;                                  // pixely prekryvnej vrstvy na dlaždicu
 const SIDE = 0.17;                              // vzdialenosť lana od osi lanovky
 const CABLE_H = { vlek: 0.36, sedacka: 0.85, kabinka: 1.2 };     // výška lana na stĺpoch
@@ -19,16 +18,6 @@ const HOME = { tx: 22, tz: 15.5, yaw: 0, pitch: 0.56, dist: 50 };
 const cam = Object.assign({}, HOME);                             // kam kamera mieri
 const camNow = Object.assign({}, HOME);                          // kde práve je
 const keys = {};
-
-/* Krajina za okrajom mapy: kopce, ktoré uzatvárajú dolinu. */
-function hOut(x, z) {
-  const dx = x < 0 ? -x : x > W ? x - W : 0, dn = z < 0 ? -z : 0, ds = z > H + 1.5 ? z - H - 1.5 : 0;
-  if (!dx && !dn && !ds) return 0;
-  const n = fbm(x * 0.11 + 70, z * 0.11, seed + 500);
-  const sm = (v, a) => { const t = clamp(v / a, 0, 1); return t * t * (3 - 2 * t); };
-  return sm(dn, 8) * (1.2 + 5.5 * n) + sm(dx, 10) * (0.4 + 4.5 * n) * sm(H - 1 - z, 6) + sm(ds, 10) * (0.5 + 5 * n);
-}
-const hW = (x, z) => elevAt(x, z) * HS + hOut(x, z);
 
 if (MODE3D) (() => {
   const T = THREE;
@@ -766,7 +755,7 @@ if (MODE3D) (() => {
   const OX0 = -24, OX1 = W + 24, OZ0 = -20, OZ1 = H + 18;
 
   function buildTerrain() {
-    R3.seed = seed;
+    R3.seed = seed; R3.pkKey = null;
     for (const o of [ground, overlay, outer, litMesh, shadowMesh]) if (o) { scene.remove(o); if (o === ground || o === outer) o.geometry.dispose(); }
     const q = 4, nx = W * q, nz = H * q, pos = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), ind = [];
     for (let j = 0, p = 0, u = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -1073,7 +1062,7 @@ if (MODE3D) (() => {
     body.position.set(x, y, z); body.rotation.y = ry || 0;
     gStatic.add(body);
     if (model.win) { const wn = new T.Mesh(model.win, matWin); wn.position.copy(body.position); wn.rotation.y = ry || 0; gStatic.add(wn); }
-    if (!R3.su) for (const [sx, sy, sz] of model.smoke || []) R3.smoke.push([x + sx * cr + sz * sr, y + sy, z - sx * sr + sz * cr]);
+    if (!R3.su) for (const [sx, sy, sz, st] of model.smoke || []) R3.smoke.push([x + sx * cr + sz * sr, y + sy, z - sx * sr + sz * cr, st]);
     return y;
   }
 
@@ -1203,6 +1192,315 @@ if (MODE3D) (() => {
     return tour;
   }
 
+  /* ---------- Veľké projekty ---------- */
+
+  const gProj = new T.Group(), PT = 56, PZ = 12, pkCv = document.createElement('canvas');
+  scene.add(gProj);
+  pkCv.width = 16 * PT; pkCv.height = PZ * PT;
+  const pkCtx = pkCv.getContext('2d'), pkTex = new T.CanvasTexture(pkCv), matPeak = new T.MeshBasicMaterial({ map: pkTex });
+  pkTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  snowShade(matPeak, false);
+  let peakMesh = null, peakShadow = null;
+  const peakOn = () => !!S.pj && S.pj.x != null;
+  const PROJ_AT = {
+    vrchol: v => { const K = peakSite(); return [[K.x + 1.1, PJ.z - 0.7], [K.bx + 2.1, K.bz + 1.6], [K.bx - 1.45, K.bz - 0.15]][v]; },
+    vlak: v => [[14, 30.75], [11.6, 30.75], [11.6, 30.75]][v],
+    kupele: v => [[33.3, 30.9], [35.5, 31.4], [31.6, 31.3]][v],
+    dedina: v => [[22.4, 27.45], [29.5, 30.75], [16.9, 30.85]][v]
+  };
+  /* Vzdialenosť od zjazdoviek a lanovky na štíte; tam sa stromy nekreslia. */
+  function nearPeak(x, z) {
+    const K = peakSite();
+    if (Math.hypot(x - K.bx, z - K.bz) < 2.1 || distSeg(x, z, K.x, PJ.z, K.bx, K.bz) < 0.7 || Math.hypot(x - K.x, z - PJ.z) < 1.5) return true;
+    return K.paths.some((P, i) => (i < 2 || pN('vrchol') > 1 || (S.pj.w && S.pj.w.k === 'vrchol')) && P.some((q, j) => j % 2 === 0 && Math.hypot(q[0] - x, q[1] - z) < 0.95));
+  }
+  /* Miesta za cestou, kde stojí alebo sa stavia projekt. */
+  const PROJ_AREA = { kupele: [[30.8, 29.8, 36.8, 33.6]], vlak: [[11, 29.6, 15.8, 31.8]], dedina: [[28.4, 29.8, 30.7, 31.9], [16.1, 30, 17.8, 32]] };
+  function treeCut(x, z) {
+    if (!S.pj) return false;
+    if (z < 0) return peakOn() && nearPeak(x, z);
+    for (const k in PROJ_AREA) if (pN(k) || (S.pj.w && S.pj.w.k === k)) for (const a of PROJ_AREA[k]) if (x > a[0] && x < a[2] && z > a[1] && z < a[3]) return true;
+    return false;
+  }
+
+  /* Jemnejší kus terénu nad mapou, aby na ňom ležali zjazdovky zo štítu; hrubá sieť pod ním klesne. */
+  function buildPeakGround() {
+    const key = peakOn() ? seed + ':' + S.pj.x : '';
+    if (R3.pkKey !== key) {
+      R3.pkKey = key; R3.pkLook = '';
+      if (peakMesh) { gProj.remove(peakMesh); shadowMesh.remove(peakShadow); peakMesh.geometry.dispose(); peakMesh = null; }
+      const X0 = key ? clamp(Math.round(S.pj.x) - 8, 0, W - 16) : -99, pa = outer.geometry.attributes.position;
+      R3.pkX0 = X0;
+      for (let i = 0; i < pa.count; i++) {
+        const x = pa.getX(i), z = pa.getZ(i);
+        if (z > 0) break;
+        pa.setY(i, hW(x, z) - (key && x > X0 && x < X0 + 16 && z > -PZ && z < 0 ? 0.9 : 0));
+      }
+      pa.needsUpdate = true;
+      if (key) {
+        const q = 4, nx = 16 * q, nz = PZ * q, pos = [], uv = [], ind = [];
+        for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+          const x = X0 + i / q, z = -PZ + j / q;
+          let y = hW(x, z);
+          if (i === 0 || i === nx) { const a = Math.floor(z), f = z - a; y = lerp(hW(x, a), hW(x, a + 1), f); }          // okraj lícuje s hrubou sieťou
+          else if (j === 0) { const a = Math.floor(x), f = x - a; y = lerp(hW(a, z), hW(a + 1, z), f); }
+          pos.push(x, y, z); uv.push(i / nx, 1 - j / nz);
+        }
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; ind.push(a, c, b, b, c, d); }
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ind); g.computeVertexNormals();
+        peakMesh = new T.Mesh(g, matPeak); gProj.add(peakMesh);
+        peakShadow = new T.Mesh(g, matShadow); peakShadow.receiveShadow = true; peakShadow.renderOrder = 3; shadowMesh.add(peakShadow);
+      }
+    }
+    if (!key) return;
+    const v = pN('vrchol'), dig = S.pj.w && S.pj.w.k === 'vrchol' && v < 2, look = [Math.round(S.snow), S.su ? 1 : 0, v, dig ? 1 : 0].join();
+    if (R3.pkLook === look) return;
+    R3.pkLook = look;
+    /* podklad ako krajina okolo, len hustejší */
+    const q = 6, w = 16 * q, h = PZ * q, img = pkCtx.createImageData(w, h), t = document.createElement('canvas');
+    t.width = w; t.height = h;
+    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
+      const x = R3.pkX0 + (i + 0.5) / q, z = -PZ + (j + 0.5) / q, ev = clamp(hW(x, z) / HS, 0, 1.3);
+      const gx = (hW(x + 0.5, z) - hW(x - 0.5, z)) / HS, gy = (hW(x, z + 0.5) - hW(x, z - 0.5)) / HS;
+      terrColor(ev, clamp(gx * 11 + (gy + 0.04) * 7.5, -1, 1), fbm(x * 0.21 + 40, z * 0.21, seed + 53) >= 0.47 && ev < 0.78 ? 1 : 0, vnoise(x * 1.9, z * 1.9, seed + 301), 0, clamp((ev - 0.8) * 4, 0, 1));
+      img.data[o] = TC[0]; img.data[o + 1] = TC[1]; img.data[o + 2] = TC[2]; img.data[o + 3] = 255;
+    }
+    t.getContext('2d').putImageData(img, 0, 0);
+    const c = pkCtx;
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.drawImage(t, 0, 0, pkCv.width, pkCv.height);
+    const P = peakSite().paths, line = i => { c.beginPath(); P[i].forEach((p, k) => c[k ? 'lineTo' : 'moveTo']((p[0] - R3.pkX0) * PT, (p[1] + PZ) * PT)); };
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const runs = [0, 1, 2].filter(i => i < 2 ? v || dig : v > 1 || (dig && v === 1)), raw = i => !(v > 1 || (v && i < 2));
+    for (const i of runs) { line(i); c.strokeStyle = raw(i) ? '#9a7a55' : DIFFC[i]; c.lineWidth = PT * 1.12; c.stroke(); }
+    for (const i of runs) { line(i); c.strokeStyle = raw(i) ? '#b59a78' : S.su ? '#a9d077' : '#ffffff'; c.lineWidth = PT * 0.92; c.stroke(); }
+    pkTex.needsUpdate = true;
+  }
+
+  /* Modely projektov; kľúč v spoločnej zásobárni, aby sa v lete poskladali bez snehu. */
+  function projModel(id) {
+    const key = 'pj' + id;
+    if (models[key]) return models[key];
+    const m = new Mdl(), wm = new Mdl(), lm = new Mdl(), smoke = [];
+    const rowWin = (w, h, d, x0, z0, ys, n, ww, hh, fc) => { for (const y of ys) for (let q = 0; q < n; q++) { const x = x0 + (q - (n - 1) / 2) * (w / n); wm.box(0, ww, hh, 0.012, x, y, z0 + d / 2 + 0.004); frame(m, ww, hh, x, y, z0 + d / 2 + 0.008, fc, 0); } };
+    const flag = (x, z, h, col) => { m.cyl('#d5dbe4', 0.01, h, x, h / 2, z); m.box(col, 0.2, 0.12, 0.008, x + 0.11, h - 0.08, z); };
+    if (id === 'horn') {                                                          // skalný štít s dvojkrížom
+      for (const [x, z, r, h, c] of [[0, 0, 1.25, 1.7, '#8a90a0'], [-0.8, 0.25, 0.85, 1, '#7b8192'], [0.9, 0.2, 0.8, 0.85, '#959bab'], [0.35, -0.6, 0.9, 1.15, '#81879a']]) {
+        m.cone(c, r, h + 0.5, x, -0.5, z);
+        m.cone(R3.su ? '#a4a9b6' : SNOW, r * 0.5, (h + 0.5) * 0.44, x + 0.01, h - (h + 0.5) * 0.41, z + 0.015);
+      }
+      const y = 1.66;
+      m.box('#6b4329', 0.045, 0.62, 0.045, 0, y + 0.28, 0); m.box('#6b4329', 0.34, 0.04, 0.04, 0, y + 0.38, 0); m.box('#6b4329', 0.24, 0.04, 0.04, 0, y + 0.5, 0);
+    } else if (id === 'chata') {
+      const rh = house(m, wm, 1.05, 0.42, 0.62, '#8a5a3a', '#4b3024');
+      m.box('#5a3a2a', 0.13, 0.25, 0.012, 0, 0.125, 0.314);
+      m.box('#a5784f', 1.5, 0.05, 0.62, 0, 0.03, 0.62); m.box('#8e8478', 1.46, 0.5, 0.56, 0, -0.24, 0.62);
+      for (let q = 0; q < 7; q++) m.box('#6b4329', 0.02, 0.13, 0.02, -0.73 + q * 0.243, 0.11, 0.92);
+      m.box('#6b4329', 1.5, 0.02, 0.025, 0, 0.18, 0.92);
+      for (const x of [-0.48, 0, 0.48]) { m.box('#c79a63', 0.26, 0.012, 0.12, x, 0.15, 0.68); m.box('#6b4329', 0.03, 0.1, 0.03, x, 0.1, 0.68); m.box('#c79a63', 0.26, 0.012, 0.05, x, 0.1, 0.8); m.cyl('#39424f', 0.006, 0.36, x, 0.3, 0.68); m.cone(x ? '#d93a2b' : '#ffc41a', 0.17, 0.09, x, 0.42, 0.68); }
+      chimney(m, 0.3, 0.42 + rh * 0.35, -0.12, smoke);
+      flag(-0.68, 0.36, 0.8, '#14a9ba');
+      lm.box(0, 0.04, 0.05, 0.03, 0.12, 0.28, 0.33);
+    } else if (id === 'stavba') {                                                 // stavenisko: žeriav, bunka, hlina, ohrada
+      m.cyl('#f0b323', 0.03, 1.7, 0.35, 0.85, -0.15); m.box('#f0b323', 1.35, 0.04, 0.04, 0.08, 1.68, -0.15); m.box('#59636f', 0.16, 0.12, 0.1, 0.66, 1.62, -0.15);
+      m.tube('#26303c', 0.005, -0.42, 1.68, -0.15, -0.42, 0.75, -0.15); m.box('#c79a63', 0.22, 0.03, 0.14, -0.42, 0.72, -0.15);
+      m.tube('#f0b323', 0.01, 0.35, 1.9, -0.15, -0.5, 1.7, -0.15); m.tube('#f0b323', 0.01, 0.35, 1.9, -0.15, 0.68, 1.7, -0.15); m.cyl('#f0b323', 0.02, 0.24, 0.35, 1.8, -0.15);
+      m.box('#8e8478', 0.34, 0.3, 0.34, 0.35, -0.08, -0.15);
+      m.box('#2f6fd0', 0.36, 0.2, 0.18, -0.3, 0.1, 0.3); wm.box(0, 0.1, 0.07, 0.012, -0.36, 0.12, 0.394);
+      m.cone('#7a5c40', 0.26, 0.18, 0.18, -0.02, 0.28); m.cone('#8a6a4a', 0.18, 0.13, 0.42, -0.02, 0.2);
+      m.box('#aeb6c2', 0.5, 0.16, 0.3, -0.22, 0.06, -0.2); m.box('#c9cfd9', 0.06, 0.3, 0.3, -0.44, 0.13, -0.2);
+      for (let q = 0; q < 9; q++) { const x = -0.64 + q * 0.16; m.box('#e9edf3', 0.012, 0.12, 0.012, x, 0.06, 0.5); if (q) m.box(q % 2 ? '#ff7a1a' : '#ffffff', 0.16, 0.035, 0.008, x - 0.08, 0.1, 0.5); }
+      lm.box(0, 0.035, 0.035, 0.035, 0.35, 1.94, -0.15);
+    } else if (id === 'trat') {                                                   // trať od západu, súradnice sú na mape
+      m.box('#6f6a68', 39.4, 0.05, 0.3, -4.3, 0.005, 0);
+      for (let x = -23.9; x < 15.3; x += 0.21) m.box('#4d3a2e', 0.055, 0.02, 0.24, x, 0.036, 0);
+      for (const z of [-0.075, 0.075]) m.box('#aab2be', 39.2, 0.02, 0.014, -4.3, 0.055, z);
+      m.box('#7b8491', 39.2, 0.014, 0.022, -4.3, 0.052, 0);                       // ozubnica v strede
+      m.box('#c9302a', 0.05, 0.14, 0.24, 15.36, 0.1, 0); m.box('#ffffff', 0.054, 0.03, 0.24, 15.36, 0.12, 0);
+      for (let q = 0; q < 13; q++) { const x = 14.6 - q * 3; m.cyl('#59636f', 0.014, 0.52, x, 0.26, -0.22); m.tube('#59636f', 0.008, x, 0.5, -0.22, x, 0.5, 0.02); }
+      m.box('#26303c', 38.8, 0.006, 0.006, -4.4, 0.49, 0);
+      /* portál tunela */
+      m.sph(R3.su ? '#6f9a55' : '#e8eef6', 1.5, -21.2, -0.1, -0.1, 0.72); m.sph(R3.su ? '#648d4c' : '#eef3f9', 1.25, -22.6, -0.1, 0.5, 0.8);
+      m.box('#8e8478', 0.2, 0.86, 0.95, -19.95, 0.42, 0); m.box('#14171c', 0.02, 0.56, 0.42, -19.84, 0.32, 0); m.box('#a8a094', 0.24, 0.07, 1.05, -19.95, 0.88, 0);
+    } else if (id === 'stanica') {
+      m.box('#aeb6c2', 3.1, 0.08, 0.26, -0.1, 0.03, -0.42); m.box('#ffc41a', 3.1, 0.006, 0.02, -0.1, 0.073, -0.53);
+      const w = 1.25, h = 0.42, d = 0.5;
+      m.box('#8e8478', w + 0.04, 0.5, d + 0.04, 0, -0.22, 0.05); m.box('#f1e3c4', w, h, d, 0, h / 2, 0.05);
+      m.prism('#8c3b2e', d + 0.16, 0.26, w + 0.16, 0, h, 0.05, Math.PI / 2); m.prism(SNOW, (d + 0.16) * 0.9, 0.235, w + 0.1, 0, h + 0.035, 0.05, Math.PI / 2);
+      m.box('#f1e3c4', 0.36, 0.72, 0.36, 0, 0.36, 0.02); m.pyr('#8c3b2e', 0.32, 0.3, 0, 0.72, 0.02); m.pyr(SNOW, 0.22, 0.2, 0, 0.82, 0.02);
+      for (const sg of [-1, 1]) { const z = sg < 0 ? -0.206 : 0.306; for (const x of [-0.44, 0.44]) { wm.box(0, 0.2, 0.18, 0.012, x, 0.22, z); frame(m, 0.2, 0.18, x, 0.22, z + sg * 0.004, '#6b4329', 0); } }
+      m.cyl('#ffffff', 0.075, 0.016, 0, 0.58, -0.164, Math.PI / 2); m.box('#1d2530', 0.01, 0.05, 0.01, 0, 0.6, -0.176); m.box('#1d2530', 0.04, 0.01, 0.01, 0.018, 0.58, -0.176);
+      m.cyl('#ffffff', 0.075, 0.016, 0, 0.58, 0.204, Math.PI / 2); m.box('#1d2530', 0.01, 0.05, 0.01, 0, 0.6, 0.216); m.box('#1d2530', 0.04, 0.01, 0.01, 0.018, 0.58, 0.216);
+      m.box('#5a3a2a', 0.14, 0.26, 0.012, 0, 0.13, 0.306); m.box('#5a3a2a', 0.14, 0.26, 0.012, 0, 0.13, -0.166);
+      for (const x of [-1.35, -0.85, 0.85, 1.3]) m.cyl('#59636f', 0.016, 0.42, x, 0.26, -0.36);                                                // prístrešok
+      for (const x of [-1.1, 1.08]) { m.box('#8c3b2e', 0.72, 0.03, 0.34, x, 0.48, -0.38); m.box(SNOW, 0.7, 0.03, 0.32, x, 0.508, -0.38); }
+      m.box('#1f5fb8', 0.5, 0.1, 0.02, -1.1, 0.4, -0.53); m.box('#ffffff', 0.4, 0.02, 0.024, -1.1, 0.4, -0.53);
+      for (const x of [-0.5, 0.5]) lm.box(0, 0.05, 0.03, 0.05, x * 2.1, 0.45, -0.38);
+      lm.box(0, 0.05, 0.05, 0.03, 0, 0.34, 0.32);
+    } else if (id === 'vagon' || id === 'rusen') {
+      const L = 0.86, w = 0.2, h = 0.24;
+      m.box('#26303c', L - 0.06, 0.05, w * 0.8, 0, 0.09, 0); m.box('#d93a2b', L, h * 0.5, w, 0, 0.12 + h * 0.25, 0); m.box('#f6f2ea', L, h * 0.5, w, 0, 0.12 + h * 0.75, 0);
+      m.box('#d5dbe4', L - 0.04, 0.035, w - 0.03, 0, 0.12 + h + 0.015, 0); m.box(SNOW, L - 0.08, 0.02, w - 0.06, 0, 0.12 + h + 0.04, 0); m.box('#ffc41a', L + 0.004, 0.014, w + 0.004, 0, 0.12 + h * 0.5, 0);
+      for (const x of [-0.27, 0.27]) for (const z of [-0.07, 0.07]) m.cyl('#14171c', 0.035, 0.02, x, 0.09, z, Math.PI / 2);
+      for (const sz of [-1, 1]) for (let q = 0; q < 6; q++) wm.box(0, 0.095, 0.075, 0.008, -0.32 + q * 0.128, 0.12 + h * 0.76, sz * (w / 2 + 0.003));
+      if (id === 'rusen') { m.box('#d93a2b', 0.05, h * 0.62, w * 0.94, L / 2 + 0.02, 0.12 + h * 0.31, 0); wm.box(0, 0.008, 0.08, w * 0.72, L / 2 + 0.004, 0.12 + h * 0.8, 0); m.tube('#39424f', 0.008, -0.1, 0.4, 0, 0.02, 0.485, 0); m.tube('#39424f', 0.008, 0.02, 0.485, 0, 0.12, 0.42, 0); for (const z of [-0.06, 0.06]) lm.box(0, 0.012, 0.03, 0.03, L / 2 + 0.05, 0.17, z); }
+    } else if (id === 'bazen') {                                                  // tri bazény a sklenená hala
+      m.box('#c9c2b4', 3.0, 0.05, 1.05, 0, 0.02, -0.5);
+      for (const [x, w, d] of [[-0.95, 0.85, 0.7], [0.1, 0.95, 0.75], [1.0, 0.62, 0.55]]) {
+        m.box('#eef1f5', w + 0.1, 0.06, d + 0.1, x, 0.045, -0.5); m.box('#2fb7cf', w, 0.012, d, x, 0.075, -0.5); m.box('#7fe0ea', w * 0.6, 0.004, d * 0.12, x - w * 0.08, 0.083, -0.62); m.box('#7fe0ea', w * 0.4, 0.004, d * 0.1, x + w * 0.12, 0.083, -0.36);
+        for (let q = 0; q < 5; q++) { const a = hash2(q, Math.round(x * 10), 7), b = hash2(q, Math.round(x * 10), 9); m.sph(['#e8b98f', '#c98f63', '#f0caa4'][q % 3], 0.027, x + (a - 0.5) * w * 0.8, 0.1, -0.5 + (b - 0.5) * d * 0.75); m.sph(['#3a2a1c', '#20262f', '#d8453a'][q % 3], 0.024, x + (a - 0.5) * w * 0.8, 0.114, -0.5 + (b - 0.5) * d * 0.75 + 0.006); }
+        for (let q = 0; q < 3; q++) smoke.push([x + (q - 1) * w * 0.3, 0.02, -0.5 + (q % 2 ? 0.12 : -0.12), 1]);
+      }
+      const w = 2.3, h = 0.42, d = 0.7, z = 0.5;
+      m.box('#8e8478', w + 0.04, 0.5, d + 0.04, 0, -0.22, z); m.box('#d9d2c4', w, h, d, 0, h / 2, z);
+      m.box('#3f6f8c', w + 0.16, 0.05, d + 0.16, 0, h + 0.02, z); m.box(SNOW, w + 0.1, 0.05, d + 0.1, 0, h + 0.06, z);
+      for (let q = 0; q < 9; q++) { const x = -1.02 + q * 0.255; if (q === 4) continue; wm.box(0, 0.2, 0.3, 0.012, x, 0.21, z - d / 2 - 0.004); wm.box(0, 0.2, 0.3, 0.012, x, 0.21, z + d / 2 + 0.004); }
+      m.box('#5a3a2a', 0.18, 0.28, 0.012, 0, 0.14, z - d / 2 - 0.004);
+      m.sph('#8fd3e2', 0.36, 0, h + 0.05, z, 0.6); m.cyl('#3f6f8c', 0.37, 0.03, 0, h + 0.07, z);
+      lm.box(0, 0.05, 0.04, 0.03, -0.18, 0.34, z - d / 2 - 0.02); lm.box(0, 0.05, 0.04, 0.03, 0.18, 0.34, z - d / 2 - 0.02);
+    } else if (id === 'kupelhotel') {
+      const w = 1.35, h = 0.96, d = 0.66;
+      m.box('#8e8478', w + 0.04, 0.6, d + 0.04, 0, -0.28, 0); m.box('#f3ead9', w, h, d, 0, h / 2, 0); m.box('#d9b98a', w + 0.02, 0.05, d + 0.02, 0, 0.32, 0);
+      m.box('#f3ead9', 0.4, h + 0.24, d + 0.12, 0, (h + 0.24) / 2, 0); m.pyr('#3f6f8c', 0.37, 0.34, 0, h + 0.24, 0); m.pyr(SNOW, 0.26, 0.24, 0, h + 0.35, 0);
+      for (const sx of [-1, 1]) { m.prism('#3f6f8c', d + 0.12, 0.26, 0.56, sx * 0.44, h, 0, Math.PI / 2); m.prism(SNOW, (d + 0.12) * 0.9, 0.235, 0.52, sx * 0.44, h + 0.035, 0, Math.PI / 2); }
+      for (const sg of [-1, 1]) for (const y of [0.18, 0.48, 0.78]) for (const x of [-0.56, -0.33, 0.33, 0.56]) { wm.box(0, 0.12, 0.15, 0.012, x, y, sg * (d / 2 + 0.004)); if (sg < 0) frame(m, 0.12, 0.15, x, y, -d / 2 - 0.008, '#ffffff', 0); }
+      for (const sg of [-1, 1]) for (const y of [0.5, 0.8, 1.05]) wm.box(0, 0.16, 0.16, 0.012, 0, y, sg * (d / 2 + 0.064));
+      m.box('#5a3a2a', 0.2, 0.26, 0.012, 0, 0.13, -d / 2 - 0.066); m.box('#3f6f8c', 0.5, 0.03, 0.24, 0, 0.31, -d / 2 - 0.16); for (const x of [-0.22, 0.22]) m.cyl('#ffffff', 0.016, 0.3, x, 0.15, -d / 2 - 0.26);
+      for (const y of [0.4, 0.7]) for (const sx of [-1, 1]) { m.box('#ffffff', 0.46, 0.016, 0.09, sx * 0.445, y, -d / 2 - 0.045); m.box('#c7ccd6', 0.46, 0.06, 0.01, sx * 0.445, y + 0.04, -d / 2 - 0.09); }
+      flag(-0.85, -0.42, 0.7, '#2b7de0'); flag(0.75, -0.42, 0.7, '#ffffff');
+      lm.box(0, 0.05, 0.04, 0.03, -0.14, 0.26, -d / 2 - 0.08); lm.box(0, 0.05, 0.04, 0.03, 0.14, 0.26, -d / 2 - 0.08);
+    } else if (id === 'sauny') {
+      house(m, wm, 0.62, 0.32, 0.5, '#8a5a3a', '#4b3024', 0, 0.35); chimney(m, 0.16, 0.42, 0.25, smoke);
+      for (const [x, z] of [[-0.42, -0.38], [0.1, -0.42]]) { m.cyl('#a5784f', 0.15, 0.4, x, 0.17, z, Math.PI / 2); m.cyl('#6b4329', 0.153, 0.02, x, 0.17, z - 0.1, Math.PI / 2); m.cyl('#6b4329', 0.153, 0.02, x, 0.17, z + 0.1, Math.PI / 2); m.box('#5a3a2a', 0.09, 0.17, 0.01, x, 0.13, z - 0.203); m.cyl('#39424f', 0.018, 0.14, x, 0.37, z + 0.1); smoke.push([x, 0.46, z + 0.1, 1]); m.box('#59636f', 0.26, 0.05, 0.3, x, 0.02, z); }
+      m.cyl('#a5784f', 0.13, 0.13, 0.46, 0.065, -0.3); m.cyl('#2fb7cf', 0.115, 0.01, 0.46, 0.13, -0.3);       // kaďa so studenou vodou
+      lm.box(0, 0.04, 0.05, 0.03, 0, 0.26, 0.08);
+    } else if (id === 'stanok') {
+      for (const x of [-0.13, 0.13]) for (const z of [-0.08, 0.08]) m.box('#6b4329', 0.018, 0.3, 0.018, x, 0.15, z);
+      m.box('#a5784f', 0.29, 0.12, 0.2, 0, 0.06, 0); m.box('#c79a63', 0.31, 0.014, 0.23, 0, 0.126, 0);
+      for (let q = 0; q < 6; q++) m.box(q % 2 ? '#ffffff' : '#d93a2b', 0.056, 0.012, 0.3, -0.14 + q * 0.056, 0.31, 0, 0, 0.12);
+      m.box(SNOW, 0.3, 0.018, 0.2, 0, 0.332, -0.05, 0, 0.12);
+      for (let q = 0; q < 4; q++) m.sph(['#d8453a', '#ffc41a', '#2f8a57', '#d8453a'][q], 0.02, -0.09 + q * 0.06, 0.145, 0.05);
+      lm.box(0, 0.2, 0.012, 0.012, 0, 0.272, 0.09);
+    } else if (id === 'lampa2') {
+      m.cyl('#2a3442', 0.011, 0.36, 0, 0.18, 0); m.cyl('#2a3442', 0.03, 0.02, 0, 0.01, 0); m.cone('#2a3442', 0.04, 0.03, 0, 0.41, 0); lm.sph(0, 0.028, 0, 0.385, 0);
+    } else if (id === 'klzisko') {
+      const ic = R3.su ? '#c96a4a' : '#d3ecf8';
+      m.box('#8e97a5', 1.7, 0.3, 1.02, 0, -0.11, 0); m.box(ic, 1.6, 0.014, 0.92, 0, 0.045, 0);
+      m.box('#d93a2b', 0.016, 0.004, 0.92, 0, 0.054, 0); for (const x of [-0.5, 0.5]) m.box(R3.su ? '#ffffff' : '#2b7de0', 0.016, 0.004, 0.92, x, 0.054, 0);
+      for (const z of [-0.47, 0.47]) { m.box('#ffffff', 1.66, 0.09, 0.02, 0, 0.09, z); m.box('#ffc41a', 1.66, 0.014, 0.024, 0, 0.055, z); } for (const x of [-0.82, 0.82]) { m.box('#ffffff', 0.02, 0.09, 0.95, x, 0.09, 0); m.box('#ffc41a', 0.024, 0.014, 0.95, x, 0.055, 0); }
+      for (const x of [-0.82, 0.82]) for (const z of [-0.47, 0.47]) { m.cyl('#39424f', 0.012, 0.62, x, 0.31, z); lm.sph(0, 0.024, x, 0.63, z); }
+      for (const z of [-0.47, 0.47]) for (let q = 1; q < 8; q++) { const f = q / 8, x = -0.82 + f * 1.64, y = 0.6 - Math.sin(Math.PI * f) * 0.13; lm.sph(0, 0.012, x, y, z); }
+      if (R3.su) for (const x of [-0.7, 0.7]) { m.cyl('#39424f', 0.012, 0.36, x, 0.2, 0); m.box('#ffffff', 0.012, 0.1, 0.15, x * 0.98, 0.37, 0); m.cyl('#ff7a1a', 0.035, 0.008, x * 0.92, 0.33, 0); }
+    } else if (id === 'korculiar') {
+      m.box('#2b3341', 0.03, 0.055, 0.03, 0, 0.03, 0); m.box('#2f6fd0', 0.045, 0.06, 0.035, 0, 0.085, 0); m.sph('#e8b98f', 0.018, 0, 0.133, 0); m.sph('#d8453a', 0.017, 0, 0.142, -0.003);
+      m.box('#2f6fd0', 0.012, 0.012, 0.06, -0.03, 0.09, 0.025); m.box('#2f6fd0', 0.012, 0.012, 0.06, 0.03, 0.09, -0.025);
+    } else if (id === 'kulturak') {
+      const w = 1.1, h = 0.52, d = 0.62;
+      m.box('#8e8478', w + 0.04, 0.5, d + 0.04, 0, -0.22, 0); m.box('#efe3cd', w, h, d, 0, h / 2, 0);
+      m.prism('#4c5564', w + 0.14, 0.34, d + 0.14, 0, h, 0); m.prism(SNOW, (w + 0.14) * 0.9, 0.31, d + 0.09, 0, h + 0.045, 0);
+      for (const sg of [-1, 1]) { const z = sg * (d / 2 + 0.004); for (const x of [-0.4, 0.4]) { wm.box(0, 0.16, 0.26, 0.012, x, 0.25, z); frame(m, 0.16, 0.26, x, 0.25, z + sg * 0.004, '#ffffff', 0); } wm.sph(0, 0.08, 0, h + 0.13, z * 0.98 + sg * 0.03, 1); }
+      for (const x of [-0.22, -0.075, 0.075, 0.22]) m.cyl('#ffffff', 0.02, 0.42, x, 0.21, -d / 2 - 0.14);
+      m.box('#4c5564', 0.56, 0.035, 0.22, 0, 0.44, -d / 2 - 0.1); m.box(SNOW, 0.54, 0.02, 0.2, 0, 0.468, -d / 2 - 0.1); m.box('#5a3a2a', 0.2, 0.3, 0.012, 0, 0.15, -d / 2 - 0.004); m.box('#c9c2b4', 0.6, 0.04, 0.28, 0, 0.01, -d / 2 - 0.13);
+      m.box('#d93a2b', 0.09, 0.3, 0.01, -0.22, 0.28, -d / 2 - 0.165); m.box('#ffc41a', 0.09, 0.3, 0.01, 0.22, 0.28, -d / 2 - 0.165);
+      flag(-0.7, -0.4, 0.75, '#d93a2b'); flag(0.6, -0.4, 0.75, '#ffc41a');
+      lm.box(0, 0.05, 0.04, 0.03, 0, 0.39, -d / 2 - 0.15);
+    }
+    return (models[key] = { body: m.geo(), win: wm.p.length ? wm.geo() : null, lamp: lm.p.length ? lm.geo() : null, smoke });
+  }
+  /* Postaví model projektu aj so svietiacimi časťami; glow = body, kde večer žiari lampa. */
+  function placeProj(id, x, z, ry, glow, y) {
+    const M = projModel(id);
+    y = place(M, x, z, ry || 0, y);
+    if (M.lamp) { const lm = new T.Mesh(M.lamp, matLamp); lm.position.set(x, y, z); lm.rotation.y = ry || 0; gStatic.add(lm); }
+    for (const g of glow || []) R3.lamps.push([x + g[0], y + g[1], z + g[2]]);
+    return y;
+  }
+  function buildProjects() {
+    buildPeakGround();
+    R3.train = []; R3.skaters = []; R3.peakOn = false;
+    if (!S.pj) return;
+    const v = pN('vrchol'), a = pN('vlak'), k = pN('kupele'), d = pN('dedina'), w = S.pj.w;
+    if (peakOn()) {
+      const K = peakSite(), hx = K.bx + 0.35, hz = K.bz - 1.75;
+      placeProj('horn', hx, hz, 0, [], hW(hx, hz) - 0.25);
+      if (v) {
+        R3.peakOn = true;
+        queueGeom(peakLift).fences = [];
+        buildLift(peakLift);
+        if (v > 1) for (const f of [12, 24, 36]) {
+          const p = K.paths[2][f], x = p[0] + 0.75, z = p[1], M = buildingModel('delo'), y = place(M, x, z, -Math.PI / 2, hW(x, z));
+          if (M.spray) R3.spray.push([x - M.spray[2], y + M.spray[1], z, -Math.PI / 2]);
+        }
+        if (v > 2) placeProj('chata', K.bx - 1.45, K.bz - 0.15, 0, [[0, 0.3, 0.5]]);
+      }
+    }
+    if (a) {
+      placeProj('trat', 0, 30.15, 0, [], hW(8, 30.15));
+      placeProj('stanica', 13.9, 30.85, 0, [[-1.05, 0.45, -0.38], [1.05, 0.45, -0.38], [0, 0.34, 0.32]]);
+      for (let t = 0; t < 3; t++) for (let i = 0; i < 2 + Math.min(1, a - 1); i++) {
+        if (t >= (a > 1 ? 2 : 1)) break;
+        const M = projModel(i ? 'vagon' : 'rusen'), g = new T.Group();
+        g.add(new T.Mesh(M.body, matV), new T.Mesh(M.win, matWin));
+        if (M.lamp) g.add(new T.Mesh(M.lamp, matLamp));
+        gStatic.add(g);
+        R3.train.push({ g, t, i, n: a > 1 ? 2 : 1 });
+      }
+    }
+    if (k) {
+      placeProj('bazen', 33.3, 31.15, Math.PI, [[-0.18, 0.34, -0.1], [0.18, 0.34, -0.1], [0.95, 0.12, 0.5], [-0.1, 0.12, 0.5], [-1, 0.12, 0.5]], hW(33.3, 30.6) + 0.02);
+      if (k > 1) placeProj('kupelhotel', 35.85, 31.1, Math.PI, [[0, 0.3, 0.45]]);
+      if (k > 2) placeProj('sauny', 31.2, 31.35, Math.PI, [[0, 0.26, -0.05]]);
+    }
+    if (d) {
+      for (const x of [20.7, 21.7, 22.75, 23.8, 24.6]) placeProj('lampa2', x, 27.72, 0, [[0, 0.39, 0]]);
+      for (const x of [21.2, 22.25, 24.2]) placeProj('stanok', x, 27.2, 0, [[0, 0.28, 0.1]]);
+      if (d > 1) {
+        const y = placeProj('klzisko', 29.5, 30.8, 0, [[-0.82, 0.62, -0.47], [0.82, 0.62, -0.47], [-0.82, 0.62, 0.47], [0.82, 0.62, 0.47]]);
+        for (const x of [28.95, 29.5, 30.05]) placeProj('stanok', x, 29.98, 0, [[0, 0.28, 0.1]]);
+        if (!S.su) for (let i = 0; i < 7; i++) { const s = new T.Mesh(projModel('korculiar').body, matV); gStatic.add(s); R3.skaters.push({ s, i, y: y + 0.052 }); }
+      }
+      if (d > 2) placeProj('kulturak', 16.9, 30.75, Math.PI, [[0, 0.39, 0.45]]);
+    }
+    if (w && !(w.k === 'vrchol' && !peakOn())) { const [x, z] = PROJ_AT[w.k](pN(w.k)); placeProj('stavba', x, z, 0, [[0.35, 1.94, -0.15]]); }
+  }
+  /* Vlak jazdí podľa hodín: príde z tunela, postojí v stanici a odíde. Korčuliari krúžia po ľade. */
+  function updateProjects() {
+    const T0 = 80;
+    for (const c of R3.train || []) {
+      const p = (((S.clock + c.t * T0 / c.n) % T0) / T0) * 1, run = 34.6, e = f => 1 - Math.pow(1 - clamp(f, 0, 1), 2.2);
+      const x0 = p < 0.24 ? -run * (1 - e(p / 0.24)) : p < (c.n > 1 ? 0.42 : 0.6) ? 0 : -run * Math.pow(clamp((p - (c.n > 1 ? 0.42 : 0.6)) / 0.24, 0, 1), 2.2);
+      const x = 14.75 + x0 - c.i * 0.9;
+      c.g.visible = x > -19.4;
+      c.g.position.set(x, hW(8, 30.15) + 0.0, 30.15);
+    }
+    for (const k of R3.skaters || []) {
+      const f = animT * (0.42 + 0.09 * (k.i % 4)) + k.i * 0.9, r = 0.62 + 0.36 * ((k.i * 0.37) % 1), x = Math.cos(f) * 0.72 * r, z = Math.sin(f) * 0.38 * r;
+      k.s.position.set(29.5 + x, k.y, 30.8 + z); k.s.rotation.set(0, Math.atan2(-Math.sin(f) * 0.72, Math.cos(f) * 0.38), Math.sin(f * 7) * 0.12);
+      k.s.visible = S.clock > 540;
+    }
+  }
+  /* Klik na stavbu projektu otvorí jeho kartu. */
+  window.pickProj3D = function (ev) {
+    const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, f = r.height / 2 / Math.tan(camera.fov * Math.PI / 360), at = [];
+    if (pN('vrchol')) { const K = peakSite(); at.push(['vrchol', K.x, PJ.z, 0.9, 0.5], ['vrchol', K.bx, K.bz, 0.9, 0.6], ['vrchol', K.bx + 0.35, K.bz - 1.75, 1.9, 1]); if (pN('vrchol') > 2) at.push(['vrchol', K.bx - 1.45, K.bz - 0.15, 0.7, 0.7]); }
+    if (pN('vlak')) at.push(['vlak', 13.9, 30.7, 0.8, 1.2]);
+    if (pN('kupele')) { at.push(['kupele', 33.3, 31, 0.5, 1.5]); if (pN('kupele') > 1) at.push(['kupele', 35.85, 31.1, 1.2, 0.8]); if (pN('kupele') > 2) at.push(['kupele', 31.2, 31.35, 0.5, 0.6]); }
+    if (pN('dedina') > 1) at.push(['dedina', 29.5, 30.8, 0.5, 0.9]);
+    if (pN('dedina') > 2) at.push(['dedina', 16.9, 30.9, 0.9, 0.7]);
+    const w = S.pj && S.pj.w;
+    if (w) { const [x, z] = PROJ_AT[w.k](pN(w.k)); at.push([w.k, x, z, 1.6, 0.6]); }
+    let best = null, bd = 1;
+    for (const [k, x, z, h, wd] of at) {
+      const y = hW(x, z) + h / 2;
+      _v.set(x, y, z).project(camera);
+      if (_v.z > 1 || _v.z < -1) continue;
+      const px = f / Math.max(0.5, _p.set(x, y, z).distanceTo(camera.position)), d = Math.max(Math.abs((_v.x + 1) / 2 * r.width - mx) / (wd * px), Math.abs((1 - _v.y) / 2 * r.height - my) / (Math.max(h, wd) * 0.55 * px));
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  };
+
   window.build3D = function () {
     if (R3.seed !== seed) buildTerrain();
     const su = !!S.su, look = su ? -1 : Math.round(S.snow);
@@ -1223,6 +1521,7 @@ if (MODE3D) (() => {
     for (let i = 0; i < R3.outerTrees.length; i += 4) {                          // pre nové domy sa kúsok lesa vyrúbe
       const x = R3.outerTrees[i], z = R3.outerTrees[i + 2];
       if (z > H && z < H + 5 && grown.some(g => Math.abs(x - g.x) < 1 && z > g.z - 0.8 && z < g.z + 1.7)) continue;
+      if (treeCut(x, z)) continue;
       tl.push(x, R3.outerTrees[i + 1], z, R3.outerTrees[i + 3]);
     }
     for (let i = 0; i < inst.trees.length; i += 3) tl.push(inst.trees[i], hW(inst.trees[i], inst.trees[i + 1]), inst.trees[i + 1], inst.trees[i + 2] * 1.05);
@@ -1307,6 +1606,7 @@ if (MODE3D) (() => {
       }
     }
     for (const l of S.lifts) buildLift(l);
+    buildProjects();
     R3.tour = groomTour();
     R3.patrol = patrolRoute();
     /* parkovacie miesta */
@@ -1383,12 +1683,12 @@ if (MODE3D) (() => {
   };
   function clampCam() {
     cam.dist = clamp(cam.dist, 1.6, 78); cam.pitch = clamp(cam.pitch, 0.16, 1.48);
-    cam.tx = clamp(cam.tx, -3, W + 3); cam.tz = clamp(cam.tz, -3, H + 2);
+    cam.tx = clamp(cam.tx, -3, W + 3); cam.tz = clamp(cam.tz, peakOn() ? -11 : -3, H + 2);
   }
   window.cam3D = function (act) {
     if (act === 'in') cam.dist *= 0.65; else if (act === 'out') cam.dist *= 1.5;
     else if (act === 'left') cam.yaw -= Math.PI / 4; else if (act === 'right') cam.yaw += Math.PI / 4;
-    else if (act === 'home') { Object.assign(cam, HOME); cam.yaw = Math.round(camNow.yaw / (2 * Math.PI)) * 2 * Math.PI; R3.follow = null; }
+    else if (act === 'home') { Object.assign(cam, HOME); if (peakOn()) { cam.tz = 12.6; cam.dist = 58; } cam.yaw = Math.round(camNow.yaw / (2 * Math.PI)) * 2 * Math.PI; R3.follow = null; }
     clampCam();
   };
   window.focus3D = function (x, z, dist) { cam.tx = x; cam.tz = z; if (dist && cam.dist > dist) cam.dist = dist; clampCam(); };
@@ -1529,7 +1829,7 @@ if (MODE3D) (() => {
     /* ranná inverzia za jasného dňa, inak podľa počasia */
     const mist = w === 'fog' ? 0.85 : w === 'blizzard' ? 0.35 : w === 'sun' || w === 'cloud' ? 0.6 * clamp((600 - S.clock) / 90, 0, 1) : 0.15;
     scene.fog.far = fogPack(D * F[2] + F[3], mist);
-    matGround.color.setRGB(tint[0], tint[1], tint[2]); matOuter.color.setRGB(tint[0], tint[1], tint[2]);
+    matGround.color.setRGB(tint[0], tint[1], tint[2]); matOuter.color.setRGB(tint[0], tint[1], tint[2]); matPeak.color.setRGB(tint[0], tint[1], tint[2]);
     snowU.uSun.value.copy(SUN); snowU.uSunK.value = 0.3 + 0.7 * R3.shadowK;
     const br = (tint[0] + tint[1] + tint[2]) / 3;
     hemi.color.setRGB(tint[0] * 0.96, tint[1] * 0.98, tint[2]); hemi.groundColor.setRGB(tint[0] * 0.62, tint[1] * 0.69, tint[2] * 0.82);
@@ -1611,10 +1911,10 @@ if (MODE3D) (() => {
     const put = (x, y, z, size, a, v) => { pa[n * 3] = x; pa[n * 3 + 1] = y; pa[n * 3 + 2] = z; pc[n * 4] = v; pc[n * 4 + 1] = v * 1.02; pc[n * 4 + 2] = v * 1.08; pc[n * 4 + 3] = a; ps[n++] = size; };
     const blow = storm ? 1.6 : 0.5, sv = lerp(0.42, 0.55, duskNow), dv = lerp(1, 0.9, duskNow);
     for (let i = 0; i < R3.smoke.length && n < 1500; i++) {
-      const [x, y, z] = R3.smoke[i];
+      const [x, y, z, st] = R3.smoke[i];                                          // st = para nad bazénom: biela a nízka
       for (let q = 0; q < 12; q++) {
         const ph = (animT * 0.13 + q / 12 + i * 0.37) % 1, k = Math.sin(animT * 0.9 + q * 2.1 + i) * 0.07 * ph;
-        put(x + ph * ph * blow + k, y + ph * (storm ? 0.45 : 0.95), z + ph * 0.12 + k, 0.2 + ph * 0.95, 0.8 * Math.min(1, ph * 10) * Math.pow(1 - ph, 1.4), sv);
+        put(x + ph * ph * blow + k, y + ph * (storm ? 0.45 : 0.95), z + ph * 0.12 + k, 0.2 + ph * 0.95, (st ? 0.42 : 0.8) * Math.min(1, ph * 10) * Math.pow(1 - ph, 1.4), st ? dv : sv);
       }
     }
     const cold = S.weather.temp <= -2 && (S.clock < 545 || S.clock > 950);
@@ -1645,7 +1945,7 @@ if (MODE3D) (() => {
     const cnt = { vlek: 0, sedacka: 0, kabinka: 0, kotva: 0 };
     let nk = 0;
     kryty.geometry = krytGeos[badWeather() ? 1 : 0];
-    for (const l of S.lifts) {
+    for (const l of R3.peakOn ? S.lifts.concat(peakLift) : S.lifts) {
       const P = l._p3;
       if (!P) continue;
       const Tp = liftT(l), sp = l.type === 'vlek' ? (liftHas(l, 'kotvy') ? 0.45 : 1.1) : liftHas(l, 'kabiny') ? 1.2 : 1.5, ck = liftHas(l, 'kotvy') ? 'kotva' : l.type, mesh = cabins[ck];
@@ -1703,8 +2003,8 @@ if (MODE3D) (() => {
     let n = 0, nh = 0, nb = 0, nw = 0;
     for (const k of skiers) {
       k._on = false;
-      if (k.st === 'eat' || k.st === 'gone' || n >= 1398) continue;
-      const bic = k.k === 'bic', foot = k.k && !bic;
+      if (k.st === 'eat' || k.st === 'hut' || k.st === 'gone' || n >= 1398) continue;
+      const bic = k.k === 'bic', foot = k.k && !bic, ski = k.st === 'ski' || k.st === 'peak';
       let x = k.x, z = k.y, y, yaw = k._yaw || 0, tilt = 0, roll = 0, turn = 0;
       if (k.st === 'ride' && k.lift && k.lift._p3) {
         const L = k.lift, P = L._p3;
@@ -1730,10 +2030,10 @@ if (MODE3D) (() => {
           yaw += dy * 0.2;
         }
         if (m < 1) k._d = (k._d || 0) + m;
-        if (k.st === 'ski' && bic) {                                              // cyklista kopíruje svah a do zákrut sa nakláňa
+        if (ski && bic) {                                              // cyklista kopíruje svah a do zákrut sa nakláňa
           roll = Math.sin((k._d || 0) * 2.4 + k.ph * 40) * 0.2;
           tilt = Math.atan2(hW(x - Math.sin(yaw) * 0.08, z - Math.cos(yaw) * 0.08) - hW(x + Math.sin(yaw) * 0.08, z + Math.cos(yaw) * 0.08), 0.16);
-        } else if (k.st === 'ski' && !foot) {                                                    // oblúčiky: náklon, vytočenie a vybočenie do strany
+        } else if (ski && !foot) {                                                    // oblúčiky: náklon, vytočenie a vybočenie do strany
           const ph = (k._d || 0) * 8 + k.ph * 40, sw = Math.sin(ph);
           tilt = 0.2; roll = sw * 0.34; turn = Math.cos(ph) * 0.42;
           x += Math.cos(yaw) * sw * 0.045; z -= Math.sin(yaw) * sw * 0.045;
@@ -2032,9 +2332,10 @@ if (MODE3D) (() => {
     updateGroomers();
     updateStaff(dtR);
     updateSkiers();
+    updateProjects();
     flushTracks();
     updateSpray(dtR);
-    if (R3.slots.length && RS) cars.count = Math.min(R3.slots.length, 600, Math.round(R3.slots.length * clamp(skiers.length / Math.max(1, RS.parking), 0, 1)));
+    if (R3.slots.length && RS) cars.count = Math.min(R3.slots.length, 600, Math.round(R3.slots.length * clamp(skiers.length * (1 - trainShare()) / Math.max(1, RS.parking), 0, 1)));
     else cars.count = 0;
     updateParticles(dtR);
     updateOverlay();
