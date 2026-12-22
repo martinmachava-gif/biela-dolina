@@ -14,6 +14,8 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
 - **Večerné lyžovanie** na osvetlených zjazdovkách.
 - **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
+- **Konkurencia:** stredisko vo vedľajšej doline investuje, zlacňuje a robí kampane. Dá sa predbehnúť aj kúpiť.
+- **Scenáre:** záchrana zadlženého strediska, teplá zima, svetový pohár a súboj dolín, každý s termínom a hviezdami.
 - **Pohodlie:** návod krok za krokom, krok späť, tri uložené hry a prenos medzi zariadeniami.
 - **Technika:** zariadenia majú skutočné predlohy s názvami, parametrami a opisom fungovania.
 
@@ -45,6 +47,8 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/events.js` | udalosti, možnosti a ich následky |
 | `js/staff.js` | zamestnanci, mzdy a skúsenosti |
 | `js/undo.js` | krok späť |
+| `js/rival.js` | konkurenčné stredisko a podiel na trhu |
+| `js/scenario.js` | scenáre, úlohy a výsledky |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |
 | `js/guide.js` | návod pre nových hráčov |
 | `js/audio.js`, `zvuk/` | prehrávanie zvukov a nahrávky |

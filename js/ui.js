@@ -54,7 +54,7 @@ notify = (kind, p) => {
   } else if (kind === 'nonight') {
     const msg = 'Večerné lyžovanie sa nekoná: od lanovky pri dedine nevedie osvetlená zjazdovka až dolu.';
     toast(msg, 'warn'); logMsg(msg);
-  } else if (kind === 'staff') {
+  } else if (kind === 'staff' || kind === 'rival') {
     toast(p.t, p.good > 0 ? 'good' : 'warn'); logMsg(p.t);
   } else if (kind === 'upgraded') {
     const msg = p.l.name + ': hotové, ' + p.n.toLowerCase() + '.';
@@ -352,7 +352,7 @@ const OPINIONS = {
   broken: ['Uviazol som na pokazenej lanovke.', -1],
   happy: ['Skvelý deň na svahu!', 1]
 };
-const INC_N = { ticket: 'Skipasy', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', event: 'Udalosti' };
+const INC_N = { ticket: 'Skipasy', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', rival: RIVAL, event: 'Udalosti' };
 const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Úprava zjazdoviek', admin: 'Správa strediska', staff: 'Zamestnanci', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
 
 const workDay = l => l.work.done - (S.season - 1) * SEASON_DAYS;       // deň sezóny, keď lanovka pôjde s vylepšením
@@ -866,9 +866,74 @@ function panelTeam() {
   </section>
   <section class="crew">${Object.keys(ROLES).map(r => (S.team.who[r] ? personCard(r, S.team.who[r]) : vacantCard(r))).join('')}</section>`;
 }
+/* ---------- Scenár a konkurencia ---------- */
+
+const starsHtml = n => `<span class="stars" role="img" aria-label="${n} z 3 hviezd">${[1, 2, 3].map(i => `<i${i <= n ? ' class="on"' : ''}>★</i>`).join('')}</span>`;
+const HARD = ['', 'ľahší', 'stredný', 'ťažký'];
+const seasonsOf = d => (d === SEASON_DAYS ? 'do konca 1. sezóny' : 'do ' + d + '. dňa');
+const scGoals = c => c.goals.map(g => { const ok = S.sc.done === 'win' || g.ok(); return `<div class="goal${ok ? ' done' : ''}"><span class="box"></span><span><span class="gt">${esc(g.t)}</span>${ok ? '' : `<span class="rw">teraz: ${esc(g.now())}</span>`}</span></div>`; }).join('');
+function scenarioHtml() {
+  const c = scNow();
+  if (!c) return '';
+  const left = scLeft();
+  return `<section><h3>Scenár</h3>
+    <div class="card${S.sc.done === 'lose' ? ' alert' : ''}"><h4>${c.n}</h4>
+      ${S.sc.done === 'win' ? `<div class="row"><span>Splnené na ${S.sc.day}. deň</span><span>${starsHtml(S.sc.stars)}</span></div>`
+    : S.sc.done === 'lose' ? '<p class="note">Termín uplynul. Hrať môžeš ďalej, scenár sa už nevyhodnotí.</p>'
+      : `<div class="row"><span>Do termínu</span><span>${left <= 1 ? 'posledný deň' : evDays(left)}</span></div>`}
+      ${S.sc.done === 'lose' ? '' : scGoals(c)}
+    </div></section>`;
+}
+function rivalHtml() {
+  const R = S.rival;
+  if (!R) return '';
+  if (R.own) return `<section><h3>${RIVAL}</h3><p class="note">Stredisko vo vedľajšej doline patrí tebe. Každý večer z neho príde podiel zo zisku a spoločný skipas ti privedie viac hostí.</p></section>`;
+  const d = evDay(), sh = marketShare(), f = Math.round((rivalFactor() - 1) * 100), b = buyCheck(), L = loyalCost(), on = R.loyal > d;
+  const cmp = (n, a, z) => `<div class="cmp"><span>${n}</span><span class="${a >= z ? 'pos' : ''}">${Math.round(a)}</span><span class="${z > a ? 'neg' : ''}">${Math.round(z)}</span></div>`;
+  return `<section><h3>Konkurencia</h3>
+    <div class="row"><span>Tvoj podiel hostí v regióne</span><span>${Math.round(sh * 100)} %</span></div>
+    <div class="share" aria-hidden="true"><i style="width:${Math.round(sh * 100)}%"></i></div>
+    <div class="cmp head"><span></span><span>Biela dolina</span><span>${RIVAL}</span></div>
+    ${cmp('Povesť', S.rep, R.rep)}${cmp('Veľkosť', mySize(), R.size)}${cmp('Cena', myValue(), rivalValue())}
+    <div class="row"><span>Vplyv na návštevnosť</span><span class="${f >= 0 ? 'pos' : 'neg'}">${f >= 0 ? '+' : '−'}${Math.abs(f)} %</span></div>
+    ${R.last ? `<p class="note">Naposledy: ${RIVAL} ${esc(R.last)}.${R.cut > d ? ' Zľava trvá ešte ' + evDays(R.cut - d) + '.' : ''}${R.camp > d ? ' Kampaň trvá ešte ' + evDays(R.camp - d) + '.' : ''}</p>` : ''}
+    <div class="btns">
+      <button type="button" class="btn" data-act="rival-loyal"${on || S.money < L ? ' disabled' : ''}>${on ? 'Vernostné karty platia ešte ' + evDays(R.loyal - d) : 'Vernostné karty na 14 dní za ' + fmt(L)}</button>
+      <button type="button" class="btn${rivalAsk ? ' primary' : ''}" data-act="rival-buy"${b.ok ? '' : ' disabled'}>${rivalAsk ? 'Naozaj kúpiť?' : 'Kúpiť ' + RIVAL + ' za ' + fmt(buyCost())}</button>
+    </div>
+    <p class="note">${b.ok ? 'Majitelia sú ochotní predať.' : b.msg + '.'} Podiel zdvihne lepšia povesť, väčšie stredisko, cena pod primeranou aj reklama v karte Financie.</p>
+  </section>`;
+}
+let rivalAsk = false;
+
+/* Výsledok sa ukáže, až keď hráč nemá otvorené iné okno, napríklad účet za sezónu. */
+function scTick() {
+  if (!S.sc || !S.sc.show || modalOpen || S.over) return;
+  S.sc.show = 0;
+  const c = scNow(), win = S.sc.done === 'win';
+  showModal(`<p class="eyebrow">Scenár · ${c.n}</p>
+    <h2 id="modal-title">${win ? 'Zvládnuté!' : 'Termín uplynul'}</h2>
+    ${win ? `<p class="bigstars">${starsHtml(S.sc.stars)}</p><p>Všetky úlohy sú hotové na ${S.sc.day}. deň. ${S.sc.stars === 3 ? 'Rýchlejšie sa to dá len ťažko.' : 'Za tri hviezdy to treba stihnúť do ' + Math.floor(c.lim * 0.65) + '. dňa.'}</p>`
+    : `<p>Na všetky úlohy to tentoraz nestačilo:</p><div>${c.goals.map(g => `<div class="row"><span>${esc(g.t)}</span><span class="${g.ok() ? 'pos' : 'neg'}">${g.ok() ? 'splnené' : esc(g.now())}</span></div>`).join('')}</div>`}
+    <p class="note">V stredisku môžeš pokračovať ďalej bez termínu.</p>
+    <div class="btns"><button type="button" class="btn${win ? ' primary' : ''}" data-m="close">Hrať ďalej</button>
+      ${win ? '' : `<button type="button" class="btn primary" data-m="new:${S.sc.id}">Skúsiť znova</button>`}
+      <button type="button" class="btn" data-m="scen">Iný scenár</button></div>`);
+}
+function showScenarioIntro() {
+  const c = scNow();
+  showModal(`<p class="eyebrow">Scenár · ${HARD[c.hard]}</p>
+    <h2 id="modal-title">${c.n}</h2>
+    <p>${c.d}</p>
+    <h3>Úlohy ${seasonsOf(c.lim)}</h3>
+    <div>${scGoals(c)}</div>
+    <p class="note">Úlohy treba mať splnené naraz pri večernej uzávierke. Priebeh sleduj v karte Ciele. Čím skôr, tým viac hviezd.</p>
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Začať</button></div>`);
+}
+
 function panelGoals() {
   const done = GOALS.filter(g => S.goals[g.id]).length;
-  return `<section><h3>Splnené ${done} z ${GOALS.length}</h3>
+  return `${scenarioHtml()}${rivalHtml()}<section><h3>Ciele: ${done} z ${GOALS.length}</h3>
     ${GOALS.map(g => `<div class="goal${S.goals[g.id] ? ' done' : ''}"><span class="box"></span>
       <span><span class="gt">${esc(g.t)}</span>${g.r ? `<span class="rw">odmena ${fmt(g.r)}</span>` : ''}</span></div>`).join('')}
   </section>
@@ -970,12 +1035,21 @@ function setTab(t) {
 
 function panelAction(act, el) {
   if (act !== 'team-fire') fireAsk = null;
+  if (act !== 'rival-buy') rivalAsk = false;
   switch (act) {
     case 'sel-lift': {
       const l = liftById(Number(el.dataset.id));
       if (l) sel = { k: 'l', o: l };
       break;
     }
+    case 'rival-loyal':
+      if (startLoyal()) toast('Vernostné karty platia od zajtra dva týždne.', 'good');
+      break;
+    case 'rival-buy':
+      if (!rivalAsk) { rivalAsk = true; break; }
+      rivalAsk = false;
+      if (buyRival()) { toast(RIVAL + ' je tvoje. Každý večer z neho príde podiel zo zisku.', 'good'); logMsg('Kúpené konkurenčné stredisko ' + RIVAL + '.'); }
+      break;
     case 'team-open':
       teamOpen = teamOpen === el.dataset.r ? null : el.dataset.r;
       break;
@@ -1115,7 +1189,7 @@ function showWelcome() {
   showModal(`<h2 id="modal-title">Vitaj v Bielej doline</h2>
     <p>Dedina pod kopcom ti zverila jeden vlek a kúsok svahu. Sprav z nich stredisko, o ktorom sa bude hovoriť.</p>
     <p>Návod ťa prevedie prvým dňom: postavíš bufet, rozšíriš zjazdovku, pridáš druhú lanovku a pozrieš si účty. Zaberie pár minút a môžeš ho kedykoľvek ukončiť.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="guide">Začať s návodom</button><button type="button" class="btn" data-m="start">Začať bez návodu</button><button type="button" class="btn" data-m="saves">Mám uloženú hru</button></div>`);
+    <div class="btns"><button type="button" class="btn primary" data-m="guide">Začať s návodom</button><button type="button" class="btn" data-m="start">Začať bez návodu</button><button type="button" class="btn" data-m="scen">Scenáre</button><button type="button" class="btn" data-m="saves">Mám uloženú hru</button></div>`);
 }
 function showHelp() {
   showModal(`<h2 id="modal-title">Ako hrať</h2>
@@ -1127,6 +1201,7 @@ function showHelp() {
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
       <li><span><b>Lanovky sa kazia.</b> V karte Stredisko si vyberieš, koľko dáš na údržbu, a nájdeš tam aj predpoveď počasia na tri dni. Klikni na lanovku a môžeš ju aj modernizovať.</span></li>
       <li><span><b>Väčšiemu stredisku pomôžu ľudia.</b> V karte Ľudia vyberieš z uchádzačov na päť miest. V malom stredisku sa ich mzda ešte nevráti.</span></li>
+      <li><span><b>Nie si tu jediný.</b> V druhej sezóne otvoria vo vedľajšej doline konkurenčné stredisko. Kto má navrch, uvidíš v karte Ciele.</span></li>
       <li><span><b>Pomýliť sa môžeš.</b> Krok späť vráti dnešnú stavbu, zjazdovku aj búranie za plnú sumu. Ráno už platí všetko natrvalo.</span></li>
     </ol>
     ${MODE3D ? '<p class="note"><b>Kamera:</b> koliesko približuje až k jednotlivým hosťom, pravé tlačidlo myši otáča, s nástrojom Výber mapu posúvaš ťahaním. Fungujú aj klávesy W A S D, Q a E na otáčanie, R a F na priblíženie. Na dotykovej obrazovke použi dva prsty.</p>' : ''}
@@ -1180,7 +1255,7 @@ function showSeason(p) {
 function showGameOver() {
   showModal(`<h2 id="modal-title">Stredisko zavrela banka</h2>
     <p>Pokladňa ostala priveľmi dlho hlboko v mínuse a veritelia si prevzali lanovky. Biela dolina prežila ${S.season} ${S.season === 1 ? 'sezónu' : S.season < 5 ? 'sezóny' : 'sezón'}.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="new">Skúsiť to znova</button><button type="button" class="btn" data-m="saves">Uložené hry</button></div>`);
+    <div class="btns"><button type="button" class="btn primary" data-m="${S.sc ? 'new:' + S.sc.id : 'new'}">Skúsiť to znova</button><button type="button" class="btn" data-m="scen">Iná hra</button><button type="button" class="btn" data-m="saves">Uložené hry</button></div>`);
 }
 
 /* ---------- Uložené hry ---------- */
@@ -1288,22 +1363,30 @@ function updateUndo() {
   if (c.textContent !== t) c.textContent = t;
 }
 
-function showNewConfirm() {
-  showModal(`<h2 id="modal-title">Začať odznova?</h2>
-    <p>Dostaneš novú horu a začneš od jedného vleku.${S.over ? '' : ' Rozohraná hra sa odloží do zálohy medzi uložené hry a nahradí predošlú zálohu.'}</p>
+function showNewGame() {
+  const rec = scRecords();
+  const row = (id, n, d, side) => `<button type="button" class="choice" data-m="new${id ? ':' + id : ''}"><b>${n}</b><span class="cost free">${side}</span><span class="d">${d}</span></button>`;
+  showModal(`<h2 id="modal-title">Nová hra</h2>
+    <p>Dostaneš novú horu.${S.over || S.intro ? '' : ' Rozohraná hra sa odloží do zálohy medzi uložené hry a nahradí predošlú zálohu.'}</p>
+    <div class="choices">
+      ${row('', 'Voľná hra', 'Bez termínu a od jedného vleku. V druhej sezóne sa vo vedľajšej doline objaví konkurencia.', '')}
+      ${Object.keys(SCENARIOS).map(id => { const c = SCENARIOS[id]; return row(id, c.n, c.d + ' Termín: ' + seasonsOf(c.lim) + '.', rec[id] ? starsHtml(rec[id].s) : HARD[c.hard]); }).join('')}
+    </div>
     <div class="btns">
-      <button type="button" class="btn" data-m="${S.over ? 'over' : 'close'}">Späť do hry</button>
-      <button type="button" class="btn" data-m="saves">Najprv uložiť</button>
-      <button type="button" class="btn primary" data-m="new">Nová hra</button>
+      <button type="button" class="btn" data-m="${S.over ? 'over' : 'close'}">Späť</button>
+      ${S.over || S.intro ? '' : '<button type="button" class="btn" data-m="saves">Najprv uložiť</button>'}
     </div>`);
+  $('modal-card').focus({ preventScroll: true });
 }
 
-function freshGame() {
-  if (!S.over) slotPut(SLOT_BACKUP, packGame());
+function freshGame(sc) {
+  if (!S.over && !S.intro) slotPut(SLOT_BACKUP, packGame());        // nedotknutá hra zálohu neprepíše
   evLive = null;
-  newGame(1 + Math.floor(Math.random() * 9000));
+  newGame(1 + Math.floor(Math.random() * 9000), SCENARIOS[sc] ? sc : '');
+  if (S.sc) S.intro = false;
+  saveLocal();
   afterLoad();
-  showWelcome();
+  if (S.sc) showScenarioIntro(); else showWelcome();
 }
 
 /* ---------- Veľkosť mapy ---------- */
@@ -1350,7 +1433,7 @@ function frame(now) {
   if (staticDirty) drawStatic();
   draw(dtR);
   sndUpdate(dtR, modalOpen || S.over);
-  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); }
+  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); }
   requestAnimationFrame(frame);
 }
 
@@ -1392,11 +1475,13 @@ function bindUi() {
     $('camctl').hidden = false;
     $('camctl').addEventListener('click', ev => { const b = ev.target.closest('[data-cam]'); if (b) cam3D(b.dataset.cam); });
   }
-  $('btn-new').addEventListener('click', showNewConfirm);
+  $('btn-new').addEventListener('click', showNewGame);
   $('modal-card').addEventListener('click', ev => {
     const b = ev.target.closest('[data-m]');
     if (!b) return;
     if (b.dataset.m === 'new') { closeModal(); freshGame(); return; }
+    if (b.dataset.m.startsWith('new:')) { closeModal(); freshGame(b.dataset.m.slice(4)); return; }
+    if (b.dataset.m === 'scen') { showNewGame(); return; }
     if (b.dataset.m === 'tech-index') { showTechIndex(); return; }
     if (b.dataset.m.startsWith('ev:')) { pickEvent(Number(b.dataset.m.slice(3))); return; }
     if (b.dataset.m.startsWith('tech:')) { showTech(b.dataset.m.slice(5)); return; }

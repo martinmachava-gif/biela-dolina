@@ -185,6 +185,14 @@ h1, h2, h3, p { margin: 0; }
 .guide p { margin: 0; font-size: 14.5px; max-width: 70ch; }
 .gtop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--mute); font-size: 13.5px; }
 .gtop span { margin-right: auto; }
+.stars i { font-style: normal; color: var(--line); }
+.stars i.on { color: var(--sign); }
+.bigstars { font-size: 44px; line-height: 1; }
+.share { height: 10px; margin: 4px 0 8px; border-radius: 2px; background: var(--bad); overflow: hidden; }
+.share i { display: block; height: 100%; background: var(--sign); border-right: 2px solid var(--ink-2); }
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 6px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.cmp span:not(:first-child) { text-align: right; }
+.cmp.head { font-size: 13px; color: var(--mute); }
 .slots { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .slot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .slot > div:first-child { display: flex; flex-direction: column; gap: 1px; }

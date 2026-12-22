@@ -376,7 +376,7 @@ function calcVisitors() {
   pot *= 0.3 + 0.7 * st.openN / Math.max(1, st.total);
   pot *= pf;
   if (S.marketing > 0) pot *= 1 + ECON.marketingBoost;
-  pot *= evMod('vis');
+  pot *= evMod('vis') * rivalFactor();
   if (!st.rentals) pot *= 0.85;
   if (st.schools) pot *= 1.06;
   pot *= 0.9 + Math.random() * 0.2;
@@ -391,7 +391,7 @@ function ensureForecast() {
   if (!S.fc) S.fc = [];
   while (S.fc.length < 3) {
     const prev = S.fc.length ? S.fc[S.fc.length - 1] : S.weather;
-    S.fc.push(genWeather(S.day + S.fc.length + 1, prev));
+    S.fc.push(genWeather(S.day + S.fc.length + 1, prev, scWarm()));
   }
 }
 
@@ -416,6 +416,7 @@ function startDay() {
   ensureForecast();
   evMorning();
   rebuildNav();
+  rivalMorning();
   let n = calcVisitors();
   arrivals = [];
   for (let i = 0; i < n; i++) arrivals.push(DAY_START + 4 + (Math.random() + Math.random() * 0.6) / 1.6 * 215);
@@ -494,6 +495,7 @@ function endDay() {
   addExp('admin', fx.admin);
   if (fx.staff) addExp('staff', fx.staff);
   teamEvening();
+  rivalEvening();
   if (fx.pistes) addExp('pistes', fx.pistes);
   if (S.loan > 0) addExp('interest', Math.round(S.loan * ECON.loanRate));
   if (S.money < 0) addExp('interest', Math.round(-S.money * ECON.overdraftRate));
@@ -533,6 +535,7 @@ function endDay() {
   S.yesterday = t;
   if (S.marketing > 0) S.marketing--;
   checkGoals();
+  scEvening();
   S.day++;
   if (S.money < -ECON.debtLimit) {
     S.debtDays = (S.debtDays || 0) + 1;
@@ -540,7 +543,7 @@ function endDay() {
     notify('debt', ECON.debtGrace - S.debtDays);
   } else S.debtDays = 0;
   if (S.day >= SEASON_DAYS) { endSeason(); return; }
-  S.weather = S.fc && S.fc.length ? S.fc.shift() : genWeather(S.day, w);
+  S.weather = S.fc && S.fc.length ? S.fc.shift() : genWeather(S.day, w, scWarm());
   startDay();
   notify('day', { profit: inc - exp, vis: t.vis });
 }
@@ -567,7 +570,7 @@ function endSeason() {
   evSeasonEnd();
   S.snow = 44 + Math.random() * 14;
   S.art.fill(0);
-  S.weather = genWeather(0, null);
+  S.weather = genWeather(0, null, scWarm());
   S.fc = null;
   startDay();
   notify('season', sum);
@@ -589,6 +592,7 @@ const GOALS = [
   { id: 'g9', t: 'Privítaj 600 hostí za deň', r: 30000, ok: () => S.best.vis >= 600 },
   { id: 'g13', t: 'Usporiadaj preteky o pohár doliny', r: 4000, ok: () => !!S.ev.race },
   { id: 'g16', t: 'Obsaď všetkých päť miest v tíme', r: 5000, ok: () => Object.keys(S.team.who).length >= 5 },
+  { id: 'g17', t: 'Kúp konkurenčné stredisko', r: 25000, ok: () => !!(S.rival && S.rival.own) },
   { id: 'g14', t: 'Rozhodni 20 udalostí v stredisku', r: 5000, ok: () => S.ev.n >= 20 },
   { id: 'g10', t: 'Maj v pokladni 500 000 € a žiadny úver', r: 0, ok: () => S.money >= 500000 && S.loan === 0 }
 ];
@@ -1192,8 +1196,8 @@ function startMarketing() {
 
 /* ---------- Nová hra ---------- */
 
-function newGame(sd) {
-  for (let tries = 0; tries < 20; tries++, sd++) {
+function newGame(sd, sc) {
+  for (let tries = 0; tries < 40; tries++, sd++) {
     genWorld(sd);
     S = blankState(sd);
     /* Dedina začína s jedným vlekom a krátkou zjazdovkou. */
@@ -1201,7 +1205,9 @@ function newGame(sd) {
     for (let y = 17; y <= 25; y++) { S.piste[idx(24, y)] = 1; S.piste[idx(25, y)] = 1; }
     rebuildTileObj();
     startDay();
-    if (S.lifts[0]._usable && S.lifts[0]._routes.some(r => r.to === 0)) break;
+    if (!S.lifts[0]._usable || !S.lifts[0]._routes.some(r => r.to === 0)) continue;
+    if (!sc) break;
+    if (scSetup(sc) && S.lifts.every(l => l._usable && l._acc)) { startDay(); break; }
   }
   return S;
 }

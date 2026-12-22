@@ -92,6 +92,16 @@ function cleanSave(raw) {
     if (isObj(src.pool) && Array.isArray(src.pool[r])) M.pool[r] = src.pool[r].map(cleanPerson).filter(Boolean).slice(0, 3);
   }
   d.team = M;
+  if (d.rival != null) {
+    const R = isObj(d.rival) ? d.rival : {}, num = (k, a, b, z) => (isNum(R[k]) ? clamp(R[k], a, b) : z);
+    d.rival = { size: num('size', 0, 100, 45), rep: num('rep', 0, 100, 60), cut: num('cut', 0, 1e6, 0), camp: num('camp', 0, 1e6, 0), loyal: num('loyal', 0, 1e6, 0),
+      next: num('next', 0, 1e6, 0), own: R.own ? 1 : 0, drive: num('drive', 0, 3, 1), last: typeof R.last === 'string' ? R.last : '' };
+  }
+  if (d.sc != null) {
+    const c = d.sc;
+    if (isObj(c) && typeof c.id === 'string' && has(SCENARIOS, c.id)) d.sc = { id: c.id, done: ['win', 'lose'].includes(c.done) ? c.done : '', day: isNum(c.day) ? c.day : 0, stars: [1, 2, 3].includes(c.stars) ? c.stars : 0, run: isNum(c.run) ? c.run : 0, show: c.show ? 1 : 0 };
+    else delete d.sc;
+  }
   if (d.tut != null && !(isObj(d.tut) && Number.isInteger(d.tut.i))) delete d.tut;
   return d;
 }
