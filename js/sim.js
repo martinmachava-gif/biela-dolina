@@ -208,7 +208,7 @@ function resortStats() {
   for (let i = 0; i < N; i++) if (S.piste[i]) { total++; if (openT[i]) { openN++; by[diff[i]]++; } }
   const variety = by.filter(n => n >= 6).length;
   let liftScore = 0, liftsOk = 0;
-  for (const l of S.lifts) if (l._acc) { liftScore += LIFT_TYPES[l.type].score; liftsOk++; }
+  for (const l of S.lifts) if (l._acc) { liftScore += liftT(l).score; liftsOk++; }
   const cnt = t => S.buildings.filter(b => b.type === t).length;
   const groomers = cnt('ratrak');
   const groomQ = openN ? clamp((30 + 50 * groomers) / openN, 0.35, 1) : 1;
@@ -276,7 +276,7 @@ function inQueueZone(l, px, py, m) {
 }
 /* Miesto i-teho človeka v rade; f je smer, ktorým sa jeho ulička hýbe (1 k lanovke, -1 od nej). */
 function queueSlot(l, i, s) {
-  const g = queueGeom(l), G = LIFT_TYPES[l.type].group;
+  const g = queueGeom(l), G = liftT(l).group;
   let a, b, f = 1;
   if (i < G) { a = g.aG - Math.floor(i / 4) * 0.11; b = g.b0 + ((i % 4) - (Math.min(G, 4) - 1) / 2) * 0.075; }
   else {
@@ -331,7 +331,25 @@ function nodeNear(s) {
   return best;
 }
 const shorterLift = (s, l, k) => { const id = nodeNear(s), w = liftWait(l); return id >= 0 && nodeLifts(id).some(o => o !== l && liftWait(o) < w * k); };
-const liftWait = l => { const T = LIFT_TYPES[l.type]; return l._queue.length / (T.group / T.interval) + (l._broken || 0); };
+const liftWait = l => { const T = liftT(l); return l._queue.length / (T.group / T.interval) + (l._broken || 0); };
+/* Parametre konkrétnej lanovky po modernizácii. Výsledok sa pamätá, kým nepribudne ďalšie vylepšenie. */
+function liftT(l) {
+  const n = l.up ? l.up.length : 0;
+  if (!n) return LIFT_TYPES[l.type];
+  if (l._T && l._Tn === n) return l._T;
+  const T = Object.assign({ cover: 0 }, LIFT_TYPES[l.type]);
+  for (const k of l.up) {
+    const m = LIFT_UPS[l.type][k].m;
+    for (const q in m) T[q] = q === 'group' || q === 'cover' ? m[q] : q === 'comfort' || q === 'score' ? T[q] + m[q] : T[q] * m[q];
+  }
+  T.upkeep = Math.round(T.upkeep / 10) * 10;
+  l._T = T; l._Tn = n;
+  return T;
+}
+const liftHas = (l, k) => !!l.up && l.up.includes(k);
+const liftPerHour = l => { const T = liftT(l); return Math.round(T.group / T.interval * 60); };
+const badWeather = () => ['blizzard', 'snow', 'rain'].includes(S.weather.type);
+const liftComfort = l => { const T = liftT(l); return T.comfort + (T.cover && badWeather() ? 0.4 : 0); };
 const maintLevel = () => ECON.maint[S.maint == null ? 1 : S.maint];
 
 /* ---------- Ekonomika ---------- */
@@ -384,12 +402,13 @@ function startDay() {
   S.today = { inc: {}, exp: {}, vis: 0, gone: 0, sat: 0, c: {}, rent: 0, school: 0, night: false, nightVis: 0 };
   heatUse.fill(0); heatMood.fill(0);
   for (const b of S.buildings) { b._occ = 0; b._served = 0; b.day = { n: 0, inc: 0, full: 0 }; }
+  liftWorks();
   /* Každá otvorená lanovka sa dnes môže pokaziť; prvé tri dni novej hry sú bez porúch. */
   const calm = S.season === 1 && S.day < 3, risk = maintLevel().risk * evMod('risk');
   for (const l of S.lifts) {
     l._queue = []; l._timer = 0; l._rides = 0; l._broken = 0; l._out = false; l._stopped = 0; l._qh = []; l._balk = 0;
     l._wsum = 0; l._wmax = 0; l._qmax = 0; l._down = 0;
-    l._breakAt = !calm && l.open && Math.random() < LIFT_TYPES[l.type].risk * risk ? DAY_START + 60 + Math.random() * 330 : 0;
+    l._breakAt = !calm && l.open && Math.random() < liftT(l).risk * risk ? DAY_START + 60 + Math.random() * 330 : 0;
   }
   ensureForecast();
   evMorning();
@@ -451,7 +470,7 @@ function endDay() {
   const t = S.today, w = S.weather;
   if (nightNow) {                                    // večerná prevádzka: svetlá a dlhší chod lanoviek
     let extra = 0;
-    for (const l of S.lifts) if (l.open && l._usable) extra += LIFT_TYPES[l.type].upkeep * ECON.nightLift * maintLevel().cost;
+    for (const l of S.lifts) if (l.open && l._usable) extra += liftT(l).upkeep * ECON.nightLift * maintLevel().cost;
     if (extra) addExp('lifts', Math.round(extra));
     addExp('light', RS.lights * ECON.lightNight);
     nightNow = false;
@@ -524,7 +543,7 @@ function endDay() {
 /* Stále denné náklady: platia sa, aj keď nikto nepríde. Zatvorená lanovka stojí tretinu. */
 function fixedCosts() {
   let lifts = 0, buildings = 0;
-  for (const l of S.lifts) lifts += LIFT_TYPES[l.type].upkeep * (l.open ? 1 : 0.3);
+  for (const l of S.lifts) lifts += liftT(l).upkeep * (l.open ? 1 : 0.3);
   lifts = Math.round(lifts * maintLevel().cost * evMod('liftCost'));
   for (const b of S.buildings) buildings += bUpkeep(b);
   const pistes = ECON.pisteUpkeep * RS.total;
@@ -559,6 +578,7 @@ const GOALS = [
   { id: 'g5', t: 'Dosiahni reputáciu 70', r: 10000, ok: () => S.rep >= 70 },
   { id: 'g6', t: 'Privítaj 250 hostí za deň', r: 12000, ok: () => S.best.vis >= 250 },
   { id: 'g7', t: 'Postav hotel', r: 10000, ok: () => S.buildings.some(b => b.type === 'hotel') },
+  { id: 'g15', t: 'Prestav sedačku na odpojiteľnú', r: 8000, ok: () => S.lifts.some(l => liftHas(l, 'odpoj')) },
   { id: 'g8', t: 'Postav kabínkovú lanovku', r: 20000, ok: () => S.lifts.some(l => l.type === 'kabinka') },
   { id: 'g9', t: 'Privítaj 600 hostí za deň', r: 30000, ok: () => S.best.vis >= 600 },
   { id: 'g13', t: 'Usporiadaj preteky o pohár doliny', r: 4000, ok: () => !!S.ev.race },
@@ -658,7 +678,7 @@ function atNode(s, id) {
     return;
   }
   const hungry = s.hunger > 0.55;
-  const ws = ls.map(l => Math.max(0.05, liftScoreFor(s, l)) / (1 + liftWait(l) / 5) * (1 + LIFT_TYPES[l.type].comfort * 0.3) * (hungry && l._topFood ? 3 : 1));
+  const ws = ls.map(l => Math.max(0.05, liftScoreFor(s, l)) / (1 + liftWait(l) / 5) * (1 + liftComfort(l) * 0.3) * (hungry && l._topFood ? 3 : 1));
   const l = pickWeighted(ls, ws);
   const qp = queueSlot(l, l._queue.length + 1, s);
   walkTo(s, qp.x, qp.y, 'queue', l.id);
@@ -688,7 +708,7 @@ function atNodeNear(s) {
 }
 
 function atTop(s, l) {
-  mood(s, 'lift', LIFT_TYPES[l.type].comfort);
+  mood(s, 'lift', liftComfort(l));
   if (!s.leave && tryEat(s, l.x2 + 0.5, l.y2 + 0.5, 'top', l.id)) return;
   chooseRoute(s, l);
 }
@@ -908,7 +928,7 @@ function updateSkier(s, dt) {
     case 'ride': {
       const l = s.lift;
       if (l._broken > 0) { mood(s, 'broken', -0.12 * dt); complain('broken', s); break; }     // visí na stojacej lanovke
-      s.p += LIFT_TYPES[l.type].speed * dt / l._len;
+      s.p += liftT(l).speed * dt / l._len;
       s.x = lerp(l.x1, l.x2, s.p) + 0.5; s.y = lerp(l.y1, l.y2, s.p) + 0.5;
       if (s.p >= 1) atTop(s, l);
       break;
@@ -929,7 +949,7 @@ function simStep(dt) {
   if (!nightTried && S.clock >= LIFT_CLOSE) { nightTried = true; startNight(); }
   const running = S.clock < liftCloseT();
   for (const l of S.lifts) {
-    const T = LIFT_TYPES[l.type];
+    const T = liftT(l);
     if (l._queue.length) { moveQueue(l, dt); const hq = Math.floor((S.clock - DAY_START) / 20); if (!(l._qh[hq] >= l._queue.length)) l._qh[hq] = l._queue.length; }
     if (l._breakAt && S.clock >= l._breakAt) {
       l._breakAt = 0;
@@ -952,7 +972,7 @@ function simStep(dt) {
       if (!l.open || !running) continue;
       for (let k = 0; k < T.group && l._queue.length; k++) {
         const s = l._queue.shift();
-        s.st = 'ride'; s.p = 0; s.lift = l; s.avoid = 0; s.qtry = false;
+        s.st = 'ride'; s.p = 0; s.sk = k; s.lift = l; s.avoid = 0; s.qtry = false;
         l._rides++; l._wsum += s.wait;
         if (s.wait > l._wmax) l._wmax = s.wait;
         if (s.wait > 8) complain('queue', s);
@@ -1080,7 +1100,43 @@ function demolishAt(x, y, pisteOnly) {
   return null;
 }
 
+/* Modernizácia: objedná sa dnes, montéri začnú v noci. Termíny sú absolútne dni, takže opätovné načítanie hry nič neurýchli. */
+const upCost = (l, k) => { const U = LIFT_UPS[l.type][k]; return Math.round((U.c + U.t * Math.hypot(l.x2 - l.x1, l.y2 - l.y1)) / 100) * 100; };
+function upCheck(l, k) {
+  const U = LIFT_UPS[l.type][k], cost = upCost(l, k);
+  if (liftHas(l, k)) return { ok: false, done: true, cost };
+  if (l.work) return { ok: false, cost, msg: l.work.k === k ? 'objednané' : 'najprv sa dokončí ' + LIFT_UPS[l.type][l.work.k].n.toLowerCase() };
+  if (U.need && !liftHas(l, U.need)) return { ok: false, cost, msg: 'najprv treba ' + LIFT_UPS[l.type][U.need].n.toLowerCase() };
+  if (S.money < cost) return { ok: false, cost, msg: 'chýbajú peniaze' };
+  return { ok: true, cost };
+}
+function upgradeLift(l, k) {
+  const c = upCheck(l, k);
+  if (!c.ok) return false;
+  const d = evDay();
+  l.work = { k, s: S.season, from: d + 1, done: d + 1 + LIFT_UPS[l.type][k].days };
+  l.cost = (l.cost || 0) + c.cost;
+  spend(c.cost);
+  panelDirty = true;
+  return true;
+}
+/* Ráno: hotové vylepšenia začnú platiť, pri dlhšej prestavbe lanovka stojí. V lete sa dokončí všetko. */
+function liftWorks() {
+  const d = evDay();
+  for (const l of S.lifts) {
+    const w = l.work;
+    if (!w) continue;
+    if (d >= w.done || S.season > w.s) {
+      (l.up = l.up || []).push(w.k);
+      if (w.on) l.open = w.was;
+      delete l.work;
+      notify('upgraded', { l, n: LIFT_UPS[l.type][w.k].n });
+    } else if (d >= w.from && !w.on) { w.on = true; w.was = l.open; l.open = false; }
+  }
+}
+
 function setLiftOpen(l, on) {
+  if (l.work && l.work.on) return;                 // počas prestavby sa otvoriť nedá
   l.open = on;
   if (!on) for (const s of l._queue.splice(0)) atNodeNear(s);
   navDirty = true;

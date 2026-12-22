@@ -74,6 +74,25 @@ const LIFT_TYPES = {
     desc: 'Rýchla a pohodlná, dosiahne až na vrchol. Odvezie 640 ľudí za hodinu.'
   }
 };
+/* Modernizácia lanoviek. c = cena, t = príplatok za dielik dĺžky, days = koľko dní lanovka stojí (0 = stačí noc),
+   need = čo musí byť hotové skôr. V `m` sa speed, interval, upkeep a risk násobia, comfort a score pripočítajú. */
+const LIFT_UPS = {
+  vlek: {
+    menic: { n: 'Frekvenčný menič', c: 2500, t: 0, days: 0, m: { speed: 1.15, interval: 0.87, risk: 0.7 }, d: 'Pohon sa rozbieha plynulo a lano ide rýchlejšie. Menej trhania znamená aj menej porúch.' },
+    kotvy: { n: 'Dvojmiestne kotvy', c: 4500, t: 250, days: 1, m: { group: 2, interval: 1.2, comfort: 0.1, score: 0.5, upkeep: 1.25 }, d: 'Tanieriky nahradia kotvy pre dvoch vedľa seba.' }
+  },
+  sedacka: {
+    pas: { n: 'Rozbehový pás', c: 9000, t: 0, days: 0, m: { speed: 1.08, interval: 0.86, comfort: 0.1, upkeep: 1.05 }, d: 'Pás v nástupisku lyžiara rozbehne, takže lano môže ísť rýchlejšie a pri nástupe sa menej padá.' },
+    odpoj: { n: 'Odpojiteľné uchytenie', c: 20000, t: 1100, days: 4, m: { speed: 1.7, interval: 0.85, comfort: 0.25, score: 1.5, upkeep: 1.5 }, d: 'Nové stanice aj sedačky. V stanici sa sedačka odpojí a spomalí, na trati ide takmer dvakrát rýchlejšie.' },
+    kryt: { n: 'Ochranné kryty', c: 13000, t: 0, days: 0, need: 'odpoj', m: { comfort: 0.2, score: 0.5, upkeep: 1.05, cover: 1 }, d: 'Priehľadný kryt chráni pred vetrom a snehom. Hostia ho ocenia najmä v zlom počasí.' },
+    sed: { n: 'Vyhrievané sedadlá', c: 9000, t: 0, days: 0, need: 'kryt', m: { comfort: 0.2, score: 0.5, upkeep: 1.06 }, d: 'Sedadlá sa nahrievajú pri prejazde stanicou.' }
+  },
+  kabinka: {
+    kabiny: { n: 'Ďalšie kabíny', c: 30000, t: 0, days: 1, m: { interval: 0.8, upkeep: 1.03 }, d: 'Kabíny pôjdu hustejšie za sebou a rad sa bude hýbať rýchlejšie. Oplatí sa, až keď sa pri lanovke dlho čaká.' },
+    pohon: { n: 'Priamy pohon', c: 45000, t: 0, days: 2, m: { upkeep: 0.9, risk: 0.6 }, d: 'Pomalobežný motor poháňa lanový kotúč bez prevodovky. Spotrebuje menej energie a nemá sa v ňom čo pokaziť.' },
+    sed: { n: 'Vyhrievané sedadlá a wifi', c: 18000, t: 0, days: 0, m: { comfort: 0.25, score: 0.5, upkeep: 1.02 }, d: 'Pohodlie na dlhej ceste na vrchol.' }
+  }
+};
 
 const BUILDINGS = {
   bufet: {

@@ -54,6 +54,9 @@ notify = (kind, p) => {
   } else if (kind === 'nonight') {
     const msg = 'Večerné lyžovanie sa nekoná: od lanovky pri dedine nevedie osvetlená zjazdovka až dolu.';
     toast(msg, 'warn'); logMsg(msg);
+  } else if (kind === 'upgraded') {
+    const msg = p.l.name + ': hotové, ' + p.n.toLowerCase() + '.';
+    toast(msg, 'good'); logMsg(msg);
   } else if (kind === 'fixed') {
     toast(p.name + ' opäť jazdí.', 'good');
   } else if (kind === 'debt') {
@@ -341,7 +344,39 @@ const OPINIONS = {
 const INC_N = { ticket: 'Skipasy', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', event: 'Udalosti' };
 const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Úprava zjazdoviek', admin: 'Ľudia a správa', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
 
+const workDay = l => l.work.done - (S.season - 1) * SEASON_DAYS;       // deň sezóny, keď lanovka pôjde s vylepšením
+
+/* Modernizácia v karte lanovky: zoznam, rozbalená položka ukáže účinky a objednávku. */
+let upOpen = null;
+function upEffects(l, k) {
+  const a = liftT(l), b = liftT({ type: l.type, up: (l.up || []).concat(k) }), out = [], cap = T => Math.round(T.group / T.interval * 60);
+  if (cap(b) !== cap(a)) out.push(['Kapacita', cap(a) + ' → ' + cap(b) + ' ľudí za hodinu']);
+  if (b.speed !== a.speed) out.push(['Jazda hore', '−' + Math.round((1 - a.speed / b.speed) * 100) + ' % času']);
+  if (b.comfort > a.comfort) out.push(['Pohodlie', b.cover && !a.cover ? 'lepšie, v zlom počasí výrazne' : 'lepšie']);
+  if (b.risk < a.risk) out.push(['Poruchy', 'o ' + Math.round((1 - b.risk / a.risk) * 100) + ' % menej']);
+  if (b.upkeep !== a.upkeep) out.push(['Prevádzka', (b.upkeep > a.upkeep ? '+' : '−') + fmt(Math.abs(b.upkeep - a.upkeep)) + ' denne']);
+  return out.map(q => `<div class="row"><span>${q[0]}</span><span>${q[1]}</span></div>`).join('');
+}
+function upWhen(l, k) {
+  const n = LIFT_UPS[l.type][k].days, only = l._acc && nodeLifts(0).length === 1 && nodeLifts(0)[0] === l;
+  if (S.day + 1 >= SEASON_DAYS) return 'Práce prebehnú v lete.';
+  if (!n) return 'Montáž prebehne cez noc, zajtra ráno to už pôjde.';
+  return `Od zajtra bude lanovka ${evDays(n)} stáť.` + (only ? ' Z dediny však nejde žiadna iná, takže stredisko bude dovtedy bez hostí.' : '');
+}
+function upsHtml(l) {
+  const U = LIFT_UPS[l.type], rows = Object.keys(U).map(k => {
+    const c = upCheck(l, k), on = upOpen === k && !c.done;
+    if (c.done) return `<div class="up done"><span>${U[k].n}</span><span>hotové</span></div>`;
+    if (l.work && l.work.k === k) return `<div class="up"><span>${U[k].n}</span><span>${S.season === l.work.s && workDay(l) < SEASON_DAYS ? 'od ' + dateStr(workDay(l)) : 'cez leto'}</span></div>`;
+    return `<button type="button" class="up" data-act="up-open" data-k="${k}" aria-expanded="${on}"><span>${U[k].n}</span><span class="cost">${fmt(c.cost)}</span></button>` +
+      (on ? `<div class="upbox"><p class="note">${U[k].d}</p>${upEffects(l, k)}<p class="note">${c.ok || c.msg === 'chýbajú peniaze' ? upWhen(l, k) : ''}</p>
+        <div class="btns"><button type="button" class="btn primary" data-act="up-buy" data-k="${k}"${c.ok ? '' : ' disabled'}>${c.ok ? 'Objednať za ' + fmt(c.cost) : c.msg.charAt(0).toUpperCase() + c.msg.slice(1)}</button></div></div>` : '');
+  });
+  return `<h5>Modernizácia</h5><div class="ups">${rows.join('')}</div>`;
+}
+
 function liftStatus(l) {
+  if (l.work && l.work.on) return 'prestavba do ' + dateStr(workDay(l) - 1);
   if (!l.open) return 'zatvorená';
   if (l._broken > 0) return 'porucha do ' + clockStr(S.clock + l._broken);
   if (nightNow && !l._usable) return 'večer stojí, zjazd nie je osvetlený';
@@ -511,7 +546,7 @@ function selCard() {
     return guestCard(sel.o);
   }
   if (sel.k === 'l') {
-    const l = sel.o, T = LIFT_TYPES[l.type];
+    const l = sel.o, T = liftT(l), Tc = liftSpec(l);
     if (!S.lifts.includes(l)) { sel = null; return ''; }
     let note = '';
     if (l._broken > 0) note = 'Technici opravujú poruchu. Hostia na lanovke visia a hnevajú sa, rad sa rozišiel inam. Dôkladnejšia údržba poruchy obmedzí.';
@@ -521,7 +556,7 @@ function selCard() {
     const routes = l._routes.map(r => `${nodeName(r.to)} (${km(r.len)})`).filter(Boolean).join(', ');
     return `<div class="card${note ? ' alert' : ''}">
       <h4>${esc(l.name)}</h4>
-      <p class="sub">${TECH[l.type].full}${TECH[l.type].code ? ' · ' + TECH[l.type].code : ''}</p>
+      <p class="sub">${Tc.full}${Tc.code ? ' · ' + Tc.code : ''}</p>
       <div class="row"><span>Šikmá dĺžka</span><span>${nf(liftTech(l).len)} m</span></div>
       <div class="row"><span>Prevýšenie</span><span>${liftTech(l).dh} m</span></div>
       <div class="row"><span>Horná stanica</span><span>${nf(liftTech(l).hi)} m n. m.</span></div>
@@ -541,11 +576,12 @@ function selCard() {
       <div class="row"><span>Najdlhší rad</span><span data-live="l-qmax"></span></div>
       ${l.prev ? `<h5>Predtým</h5><div class="row"><span>Včera</span><span>${l.prev.rides} jázd · čakanie ${mins(l.prev.wait)}</span></div>
       <div class="row"><span>Včera najdlhšie</span><span>${mins(l.prev.wmax)} · rad ${l.prev.qmax} ľudí</span></div>${l.prev.balk ? `<div class="row"><span>Včera odišlo pre rad</span><span>${l.prev.balk} ľudí</span></div>` : ''}${l.prev.down ? `<div class="row"><span>Včera stála pre poruchu</span><span>${l.prev.down} min</span></div>` : ''}` : ''}
-      ${!note && Math.max(l._wmax || 0, l.prev ? l.prev.wmax : 0) > 10 ? '<p class="note">Rad tu býva dlhý. Hostia po štvrťhodine strácajú trpezlivosť a odchádzajú inam alebo domov. Pomôže druhá lanovka od tej istej stanice alebo výkonnejší typ.</p>' : ''}
+      ${!note && Math.max(l._wmax || 0, l.prev ? l.prev.wmax : 0) > 10 ? '<p class="note">Rad tu býva dlhý. Hostia po štvrťhodine strácajú trpezlivosť a odchádzajú inam alebo domov. Pomôže modernizácia, druhá lanovka od tej istej stanice alebo výkonnejší typ.</p>' : ''}
       ${routes ? `<p class="note">Zjazdy zhora: ${esc(routes)}.</p>` : ''}
       ${note ? `<p class="note">${note}</p>` : ''}
+      ${upsHtml(l)}
       <div class="btns">
-        <button type="button" class="btn" data-act="toggle-lift">${l.open ? 'Zavrieť lanovku' : 'Otvoriť lanovku'}</button>
+        ${l.work && l.work.on ? '' : `<button type="button" class="btn" data-act="toggle-lift">${l.open ? 'Zavrieť lanovku' : 'Otvoriť lanovku'}</button>`}
         <button type="button" class="btn" data-act="tech">Technické údaje</button>
         <button type="button" class="btn" data-act="demolish-sel">Zbúrať</button>
       </div>
@@ -798,7 +834,7 @@ function liveVals() {
       v['g-says'] = saysHtml(g);
     }
   } else if (sel && sel.k === 'l') {
-    const l = sel.o, T = LIFT_TYPES[l.type], hrs = (clamp(S.clock, DAY_START, liftCloseT()) - DAY_START) / 60;
+    const l = sel.o, T = liftT(l), hrs = (clamp(S.clock, DAY_START, liftCloseT()) - DAY_START) / 60;
     v.sel = liftStatus(l);
     v['l-rides'] = String(l._rides || 0);
     v['l-load'] = hrs > 0.05 ? Math.round(100 * (l._rides || 0) / (T.group / T.interval * 60 * hrs)) + ' % kapacity' : 'ešte nejazdí';
@@ -873,6 +909,15 @@ function panelAction(act, el) {
       if (l) sel = { k: 'l', o: l };
       break;
     }
+    case 'up-open':
+      upOpen = upOpen === el.dataset.k ? null : el.dataset.k;
+      break;
+    case 'up-buy':
+      if (sel && sel.k === 'l' && upgradeLift(sel.o, el.dataset.k)) {
+        toast('Objednané: ' + LIFT_UPS[sel.o.type][el.dataset.k].n.toLowerCase() + '. ' + (S.day + 1 >= SEASON_DAYS ? 'Práce prebehnú v lete.' : 'Montéri nastúpia dnes v noci.'), 'good');
+        upOpen = null;
+      }
+      break;
     case 'maint':
       setMaint(Number(el.dataset.v));
       break;
@@ -943,7 +988,7 @@ function closeModal() { $('modal').hidden = true; modalOpen = false; }
 
 /* Technika: skutočná predloha zariadenia, pri lanovke aj jej vlastné údaje. */
 function showTech(key, l) {
-  const Tc = TECH[key], L = LIFT_TYPES[key], rows = r => r.map(q => `<div class="row"><span>${q[0]}</span><span>${q[1]}</span></div>`).join('');
+  const Tc = l ? liftSpec(l) : TECH[key], L = l ? liftT(l) : LIFT_TYPES[key], rows = r => r.map(q => `<div class="row"><span>${q[0]}</span><span>${q[1]}</span></div>`).join('');
   let own = '';
   if (l && L) {
     const t = liftTech(l);

@@ -64,6 +64,22 @@ const TECH = {
       'Označenie 8-MGD znamená osem miest, jednolanová kabínková lanovka (monocable gondola), odpojiteľné uchytenie (detachable). Najväčšími výrobcami sú rakúsky Doppelmayr a juhotirolský Leitner.'
     ]
   },
+  modern: {
+    name: 'Modernizácia lanoviek', full: 'Modernizácia lanoviek', cls: 'výmena a doplnenie častí staršej lanovky',
+    rows: [
+      ['Vlek s kotvami', '2 osoby na unášač, okolo 1 200 osôb za hodinu'],
+      ['Pevná sedačka', 'do 2,6 m/s, s rozbehovým pásom o niečo viac'],
+      ['Odpojiteľná sedačka', 'okolo 5 m/s'],
+      ['Priamy pohon', 'motor bez prevodovky']
+    ],
+    info: [
+      'Pri pevnej sedačke rýchlosť obmedzuje nástup. Odpojiteľné uchytenie to obchádza: svorka sa v stanici z lana uvoľní, sedačka spomalí na krok a potom sa znova rozbehne. V skutočnosti sa kvôli tomu zvyčajne stavia celá nová lanovka v tej istej trase; hra to zjednodušuje na prestavbu.',
+      'Priehľadný kryt, po anglicky bubble, si lyžiari stiahnu pred seba ako štít. Vyhrievanie sedadiel dostáva prúd počas prejazdu stanicou. Oboje sa montuje najmä na odpojiteľné sedačky, lebo tie stanicou idú pomaly.',
+      'Bežný pohon má rýchlobežný motor a prevodovku. Priamy pohon používa veľký pomalobežný motor priamo na osi lanového kotúča, je tichší a nepotrebuje prevodový olej. Leitner ho predáva pod menom DirectDrive, vlastné riešenie má aj Doppelmayr.',
+      'Pri vlekoch pomáha frekvenčný menič, ktorý plynulo riadi otáčky motora. Kotva v tvare obráteného T ťahá naraz dvoch lyžiarov, zjazd s ňou však vyžaduje trochu cviku.'
+    ],
+    game: 'Vylepšenia sa objednávajú v karte lanovky. Menšie zvládnu montéri cez noc, pri veľkej prestavbe lanovka niekoľko dní stojí. Čo sa objedná na konci sezóny, dokončí sa v lete.'
+  },
   delo: {
     full: 'Vrtuľové snežné delo', cls: 'technické zasnežovanie',
     rows: [
@@ -154,12 +170,31 @@ const TECH = {
   }
 };
 
-const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'delo', 'ratrak', 'svetlo', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba'];
+const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba'];
 const techName = k => (LIFT_TYPES[k] || BUILDINGS[k] || TECH[k]).name;
+
+/* Skutočná predloha lanovky aj s tým, čo sa na nej zmodernizovalo. */
+function liftSpec(l) {
+  const o = Object.assign({}, TECH[l.type]), has = k => liftHas(l, k);
+  if (has('menic')) { o.v = 3.2; o.q = 820; }
+  if (has('kotvy')) { o.full = 'Lyžiarsky vlek s dvojmiestnymi kotvami'; o.seats = 2; o.q = has('menic') ? 1300 : 1150; o.unit = 'kotiev';
+    o.rows = [['Dopravná rýchlosť', 'okolo 3 m/s'], ['Prepravná kapacita', 'okolo 1 200 osôb za hodinu'], ['Unášač', 'kotva v tvare obráteného T, 2 osoby']];
+    o.info = [TECH.vlek.info[1], TECH.modern.info[3]];
+  }
+  if (has('pas')) { o.v = 2.6; o.q = 2400; }
+  if (has('odpoj')) {
+    o.full = 'Štvormiestna odpojiteľná sedačková lanovka'; o.code = has('kryt') ? '4-CLD-B' : '4-CLD'; o.cls = 'jednolanová obežná lanovka s odpojiteľným uchytením';
+    o.v = 5; o.q = 2400;
+    o.rows = [['Dopravná rýchlosť', 'okolo 5 m/s'], ['Prepravná kapacita', 'do 2 400 osôb za hodinu'], ['Vozeň', 'sedačka pre 4 osoby ' + (has('kryt') ? 's priehľadným krytom' : 's bezpečnostnou zábranou')], ['V stanici', 'sedačka sa odpojí z lana a spomalí na krok']];
+    o.info = TECH.modern.info.slice(0, 2);
+  }
+  if (has('kabiny')) o.q = 2800;
+  return o;
+}
 
 /* Technické údaje konkrétnej lanovky, prepočítané na skutočnú predlohu. */
 function liftTech(l) {
-  const Tc = TECH[l.type], tiles = Math.hypot(l.x2 - l.x1, l.y2 - l.y1);
+  const Tc = liftSpec(l), tiles = Math.hypot(l.x2 - l.x1, l.y2 - l.y1);
   const horiz = tiles * TILE_M, lo = elevM(idx(l.x1, l.y1)), hi = elevM(idx(l.x2, l.y2)), dh = Math.max(0, hi - lo);
   const len = Math.hypot(horiz, dh);
   const gap = Tc.seats * 3600 / Tc.q;                                    // sekundy medzi vozňami

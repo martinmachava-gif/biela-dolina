@@ -469,7 +469,7 @@ function drawLiftStatic(c, l) {
   c.lineCap = 'butt';
   /* výkričník: červený hore = od stanice nevedie zjazdovka, oranžový dole = porucha */
   const marks = [];
-  if (!l._usable) marks.push([bx, by, '#d93a2b']);
+  if (!l._usable && !(l.work && l.work.on)) marks.push([bx, by, '#d93a2b']);
   if (l._broken > 0) marks.push([ax, ay, '#ff8a1f']);
   for (const [mx, my, col] of marks) {
     c.fillStyle = '#fff';
@@ -899,7 +899,7 @@ function draw(dtR) {
 
   /* sedačky a kabínky na lane, pod nimi tieň na snehu */
   for (const l of S.lifts) {
-    const T = LIFT_TYPES[l.type], len = l._len || 1, sp = l.type === 'vlek' ? 1.1 : 1.5, hh = LIFT_H[l.type] * s;
+    const T = liftT(l), len = l._len || 1, sp = l.type === 'vlek' ? (liftHas(l, 'kotvy') ? 0.45 : 1.1) : liftHas(l, 'kabiny') ? 1.2 : 1.5, hh = LIFT_H[l.type] * s;
     const ux = (l.x2 - l.x1) / len, uy = (l.y2 - l.y1) / len;
     const ph = l.open && S.clock < liftCloseT() && (!nightNow || l._usable) ? ((S.clock - (l._stopped || 0)) * T.speed) % sp : 0;   // pri poruche sedačky stoja
     const pts = [];

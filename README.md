@@ -6,6 +6,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 
 - **Stavba strediska:** zjazdovky kreslené po svahu, vleky, sedačky a kabínky, bufety, koliby, požičovňa, lyžiarska škola, hotel a parkoviská.
 - **Ekonomika:** cena skipasu, ceny jedla a služieb, údržba lanoviek, úver, sezónne výkyvy návštevnosti.
+- **Modernizácia lanoviek:** kotvy na vleku, prestavba sedačky na odpojiteľnú s krytmi a vyhrievaním, hustejšie kabíny či priamy pohon.
 - **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
 - **Udalosti:** výpadok prúdu, lavínové nebezpečenstvo, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.

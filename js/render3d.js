@@ -385,8 +385,20 @@ if (MODE3D) (() => {
     return m.geo();
   }
   function cabinGeo(type) {                     // počiatok je na lane
-    const m = new Mdl(), col = LIFT_TYPES[type].color;
-    if (type === 'kabinka') {
+    const m = new Mdl(), col = (LIFT_TYPES[type] || LIFT_TYPES.vlek).color, hs = -HANG.sedacka;
+    if (type === 'kotva') {                                                      // obrátené T pre dvoch
+      m.box('#2b3440', 0.05, 0.035, 0.07, 0, 0, 0);
+      m.tube('#2b3440', 0.007, 0, -0.01, 0, 0, -HANG.vlek, -0.07);
+      m.box(col, 0.27, 0.018, 0.018, 0, -HANG.vlek, -0.07);
+      for (const sx of [-1, 1]) m.box(col, 0.012, 0.018, 0.045, sx * 0.13, -HANG.vlek, -0.055);
+    } else if (type === 'krytDole') {                                            // kryt stiahnutý pred lyžiarov
+      m.box('#ffffff', 0.35, 0.2, 0.008, 0, hs + 0.055, 0.125, 0, -0.2);
+      m.box('#ffffff', 0.35, 0.008, 0.16, 0, hs + 0.175, 0.03, 0, 0.35);
+      for (const sx of [-1, 1]) m.box('#ffffff', 0.006, 0.15, 0.13, sx * 0.175, hs + 0.08, 0.05);
+    } else if (type === 'krytHore') {                                            // kryt vyklopený nad operadlom
+      m.box('#ffffff', 0.35, 0.008, 0.19, 0, hs + 0.215, -0.05, 0, -0.25);
+      m.box('#ffffff', 0.35, 0.1, 0.008, 0, hs + 0.17, -0.145, 0, 0.3);
+    } else if (type === 'kabinka') {
       m.box('#2b3440', 0.05, 0.03, 0.09, 0, 0, 0);
       m.box('#2b3440', 0.018, 0.17, 0.018, 0, -0.09, 0);
       m.box('#2b3440', 0.27, 0.02, 0.31, 0, -0.18, 0);
@@ -766,7 +778,11 @@ if (MODE3D) (() => {
   const skBody = instanced(SK.body, 1400, true), skGear = instanced(SK.gear, 1400, false), skHelm = instanced(SK.helmet, 1400, true), skPant = instanced(SK.pants, 1400, true);
   const HELMETS = ['#20262f', '#f4f6f9', '#20262f', '#d8453a', '#2f6fd0', '#f4f6f9', '#3a4350', '#e9b522', '#8d4bc2'], PANTS = ['#2b3341', '#20252e', '#39465c', '#5a5f68', '#8a7a5e', '#2b3341', '#7d2f36', '#25507c'];
   const cars = instanced(carGeo(), 600, true);
-  const cabins = { vlek: instanced(cabinGeo('vlek'), 500, false), sedacka: instanced(cabinGeo('sedacka'), 500, false), kabinka: instanced(cabinGeo('kabinka'), 500, false) };
+  const cabins = { vlek: instanced(cabinGeo('vlek'), 500, false), sedacka: instanced(cabinGeo('sedacka'), 500, false), kabinka: instanced(cabinGeo('kabinka'), 500, false), kotva: instanced(cabinGeo('kotva'), 500, false) };
+  const krytGeos = [cabinGeo('krytHore'), cabinGeo('krytDole')];
+  const kryty = new T.InstancedMesh(krytGeos[0], new T.MeshLambertMaterial({ color: '#6fbfe6', transparent: true, opacity: 0.5, side: T.DoubleSide, depthWrite: false }), 500);
+  kryty.frustumCulled = false; kryty.count = 0; kryty.renderOrder = 3;
+  scene.add(kryty);
   const GR = groomerGeo();
   const gStatic = new T.Group(), gLifts = new T.Group(), gGroom = new T.Group();
   scene.add(gStatic, gLifts, gGroom);
@@ -999,10 +1015,34 @@ if (MODE3D) (() => {
       gLifts.add(sp);
       l._sign = sp;
     }
+    const x2 = l.x2 + 0.5, z2 = l.y2 + 0.5;
+    /* modernizácia: kryt odpájacieho mechanizmu, rozbehový pás, počas prestavby autožeriav */
+    const col = LIFT_TYPES[l.type].color, D = STATION[l.type];
+    if (liftHas(l, 'odpoj')) for (const [x, z, sg] of [[P.ax, P.az, 1], [x2, z2, -1]]) {
+      const cx = x + P.ux * 0.42 * sg, cz = z + P.uz * 0.42 * sg, y = hW(x, z) + D.cab;
+      m.box('#59687a', 0.58, 0.16, 1.05, cx, y + 0.07, cz, P.yaw);
+      m.box(col, 0.59, 0.05, 1.06, cx, y + 0.03, cz, P.yaw);
+      m.box('#73849a', 0.4, 0.05, 0.98, cx, y + 0.17, cz, P.yaw);
+      const lx = x + P.ux * 0.72 * sg, lz = z + P.uz * 0.72 * sg;
+      m.tube('#59636f', 0.03, lx, hW(lx, lz) - 0.2, lz, lx, y, lz);
+    }
+    if (liftHas(l, 'pas')) {
+      const x = P.ax + px + P.ux * 0.12, z = P.az + pz + P.uz * 0.12;
+      m.box('#2f8a57', 0.3, 0.016, 0.62, x, hW(P.ax, P.az) + 0.06, z, P.yaw);
+    }
+    if (l.work && l.work.on) for (const [x, z] of [[P.ax, P.az], [x2, z2]]) {
+      const cx = x - px * 4.4, cz = z - pz * 4.4, y = hW(cx, cz);
+      m.box('#f0b323', 0.2, 0.1, 0.46, cx, y + 0.1, cz, P.yaw);
+      m.box('#26303c', 0.21, 0.05, 0.42, cx, y + 0.035, cz, P.yaw);
+      m.box('#f0b323', 0.12, 0.1, 0.12, cx + P.ux * 0.12, y + 0.19, cz + P.uz * 0.12, P.yaw);
+      m.tube('#f0b323', 0.022, cx - P.ux * 0.1, y + 0.16, cz - P.uz * 0.1, x - px * 0.6, y + 1.35, z - pz * 0.6);
+      m.tube('#26303c', 0.005, x - px * 0.6, y + 1.35, z - pz * 0.6, x - px * 0.6, y + 0.95, z - pz * 0.6);
+      m.box('#26303c', 0.05, 0.05, 0.05, x - px * 0.6, y + 0.93, z - pz * 0.6);
+    }
     const mesh = new T.Mesh(m.geo(), matV);
     mesh.userData.own = true;
     gLifts.add(mesh);
-    const st = stationModel(l.type), x2 = l.x2 + 0.5, z2 = l.y2 + 0.5;
+    const st = stationModel(l.type);
     for (const [x, z, ry] of [[P.ax, P.az, P.yaw], [x2, z2, P.yaw + Math.PI]]) {
       const y = hW(x, z), b = new T.Mesh(st.body, matV), wn = new T.Mesh(st.win, matWin);
       b.position.set(x, y, z); b.rotation.y = ry; wn.position.set(x, y, z); wn.rotation.y = ry;
@@ -1010,7 +1050,7 @@ if (MODE3D) (() => {
       if (l.open) R3.lamps.push([x, y + STATION[l.type].h * 0.6, z]);
     }
     const bang = (x, z, mt) => { const s = new T.Sprite(mt); s.position.set(x, hW(x, z) + STATION[l.type].h + 0.7, z); s.scale.set(0.045, 0.045, 1); s.renderOrder = 5; gLifts.add(s); };
-    if (!l._usable) bang(x2, z2, bangRed);
+    if (!l._usable && !(l.work && l.work.on)) bang(x2, z2, bangRed);
     if (l._broken > 0) bang(P.ax, P.az, bangOrange);
   }
 
@@ -1454,26 +1494,30 @@ if (MODE3D) (() => {
   /* ---------- Pohyblivé veci ---------- */
 
   function updateLifts() {
-    const cnt = { vlek: 0, sedacka: 0, kabinka: 0 };
+    const cnt = { vlek: 0, sedacka: 0, kabinka: 0, kotva: 0 };
+    let nk = 0;
+    kryty.geometry = krytGeos[badWeather() ? 1 : 0];
     for (const l of S.lifts) {
       const P = l._p3;
       if (!P) continue;
-      const Tp = LIFT_TYPES[l.type], sp = l.type === 'vlek' ? 1.1 : 1.5, mesh = cabins[l.type];
+      const Tp = liftT(l), sp = l.type === 'vlek' ? (liftHas(l, 'kotvy') ? 0.45 : 1.1) : liftHas(l, 'kabiny') ? 1.2 : 1.5, ck = liftHas(l, 'kotvy') ? 'kotva' : l.type, mesh = cabins[ck];
       const ph = l.open && S.clock < liftCloseT() && (!nightNow || l._usable) ? ((S.clock - (l._stopped || 0)) * Tp.speed) % sp : 0;   // pri poruche lanovka stojí
       l._ph = ph;
       const px = -P.uz * SIDE, pz = P.ux * SIDE;
       for (let d = ph; d < P.len; d += sp) {
-        if (cnt[l.type] >= 498) break;
+        if (cnt[ck] >= 498) break;
         _m.compose(_p.set(P.ax + P.ux * d + px, P.yAt(d), P.az + P.uz * d + pz), _q.setFromEuler(_e.set(0, P.yaw, 0)), _s.set(1, 1, 1));
-        mesh.setMatrixAt(cnt[l.type]++, _m);
+        mesh.setMatrixAt(cnt[ck]++, _m);
+        if (Tp.cover && nk < 498) kryty.setMatrixAt(nk++, _m);
         const e = P.len - d;
         _m.compose(_p.set(P.ax + P.ux * e - px, P.yAt(e), P.az + P.uz * e - pz), _q.setFromEuler(_e.set(0, P.yaw + Math.PI, 0)), _s.set(1, 1, 1));
-        mesh.setMatrixAt(cnt[l.type]++, _m);
+        mesh.setMatrixAt(cnt[ck]++, _m);
+        if (Tp.cover && nk < 498) kryty.setMatrixAt(nk++, _m);
       }
       const sg = l._sign;
       if (sg) {                                                                   // tabuľa: ako dlho sa čaká
         const run = l.open && l._usable && S.clock < liftCloseT(), w = liftWait(l);
-        const txt = l._broken > 0 ? 'porucha' : !run ? 'stojí' : l._queue.length ? Math.max(1, Math.round(w)) + ' min' : 'voľno';
+        const txt = l.work && l.work.on ? 'montáž' : l._broken > 0 ? 'porucha' : !run ? 'stojí' : l._queue.length ? Math.max(1, Math.round(w)) + ' min' : 'voľno';
         const col = l._broken > 0 ? '#d93a2b' : !run ? '#6b7686' : w < 4 ? '#2a9d5c' : w < 9 ? '#e39a12' : '#d93a2b';
         if (txt + col !== sg.userData.txt) {
           const c = sg.userData.ctx;
@@ -1489,6 +1533,7 @@ if (MODE3D) (() => {
       }
     }
     for (const k in cabins) { cabins[k].count = cnt[k]; cabins[k].instanceMatrix.needsUpdate = true; }
+    kryty.count = nk; kryty.instanceMatrix.needsUpdate = true;
   }
 
   function updateSkiers() {
@@ -1502,10 +1547,10 @@ if (MODE3D) (() => {
         if (L.type === 'kabinka') { k._wx = P.ax + P.ux * k.p * P.len; k._wz = P.az + P.uz * k.p * P.len; k._wy = P.yAt(k.p * P.len) - 0.4; continue; }
         let d = k.p * P.len, off = 0;
         if (L.type === 'sedacka') {
-          const sp = 1.5, g = LIFT_TYPES.sedacka.group;
+          const sp = 1.5, g = liftT(L).group;
           d = clamp((L._ph || 0) + Math.round((d - (L._ph || 0)) / sp) * sp, 0, P.len);
-          off = (Math.floor(k.ph * 100) % g - (g - 1) / 2) * 0.075;
-        }
+          off = ((k.sk || 0) - (g - 1) / 2) * 0.075;
+        } else if (liftT(L).group > 1) off = ((k.sk || 0) - 0.5) * 0.13;                       // dvaja na kotve
         x = P.ax + P.ux * d - P.uz * (SIDE + off); z = P.az + P.uz * d + P.ux * (SIDE + off);
         y = L.type === 'sedacka' ? P.yAt(d) - HANG.sedacka - 0.055 : hW(x, z);
         yaw = P.yaw;

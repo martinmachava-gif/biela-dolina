@@ -414,6 +414,15 @@ h1, h2, h3, p { margin: 0; }
 
 /* Udalosť: každá možnosť je jedno tlačidlo s cenou vpravo */
 .modal-card:focus { outline: none; }
+.ups { display: flex; flex-direction: column; gap: 4px; }
+.up { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--snow); font: inherit; text-align: left; }
+button.up { cursor: pointer; }
+button.up:hover, button.up:focus-visible, button.up[aria-expanded="true"] { border-color: var(--sign); }
+.up span:last-child { white-space: nowrap; color: var(--mute); font-variant-numeric: tabular-nums; }
+.up .cost { color: var(--sign) !important; font-weight: 700; }
+.up.done { border-style: dashed; color: var(--mute); }
+.upbox { display: flex; flex-direction: column; gap: 5px; padding: 4px 9px 8px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .choices { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .choice { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: baseline; text-align: left; padding: 10px 14px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--ink-3); color: var(--snow); }
 .choice:hover:not(:disabled), .choice:focus-visible { border-color: var(--sign); }
