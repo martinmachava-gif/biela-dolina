@@ -7,6 +7,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Stavba strediska:** zjazdovky kreslené po svahu, vleky, sedačky a kabínky, bufety, koliby, požičovňa, lyžiarska škola, hotel a parkoviská.
 - **Ekonomika:** cena skipasu, ceny jedla a služieb, údržba lanoviek, úver, sezónne výkyvy návštevnosti.
 - **Modernizácia lanoviek:** kotvy na vleku, prestavba sedačky na odpojiteľnú s krytmi a vyhrievaním, hustejšie kabíny či priamy pohon.
+- **Ľudia:** päť kľúčových miest s uchádzačmi, mzdami, skúsenosťami, školením a chuťou zostať.
 - **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
 - **Udalosti:** výpadok prúdu, lavínové nebezpečenstvo, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
@@ -41,6 +42,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/world.js` | mapa, terén, počasie, definície lanoviek a budov |
 | `js/sim.js` | simulácia hostí, radov, ekonomiky a dňa |
 | `js/events.js` | udalosti, možnosti a ich následky |
+| `js/staff.js` | zamestnanci, mzdy a skúsenosti |
 | `js/audio.js`, `zvuk/` | prehrávanie zvukov a nahrávky |
 | `js/tech.js` | skutočné názvy a údaje o technike |
 | `js/render.js` | 2D kreslenie a podklad pre 3D |

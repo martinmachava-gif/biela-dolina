@@ -261,7 +261,7 @@ h1, h2, h3, p { margin: 0; }
 /* ---------- Bočný panel ---------- */
 
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--ink-2); border: 1px solid var(--line); border-radius: 5px; }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.tabs { display: grid; grid-template-columns: repeat(5, auto); border-bottom: 1px solid var(--line); }
 .tabs button {
   border: 0; background: transparent;
   padding: 9px 2px 8px;
@@ -422,6 +422,12 @@ button.up:hover, button.up:focus-visible, button.up[aria-expanded="true"] { bord
 .up .cost { color: var(--sign) !important; font-weight: 700; }
 .up.done { border-style: dashed; color: var(--mute); }
 .upbox { display: flex; flex-direction: column; gap: 5px; padding: 4px 9px 8px; }
+.lv { display: inline-flex; gap: 3px; vertical-align: middle; }
+.lv i { width: 9px; height: 9px; border-radius: 2px; background: var(--ink); border: 1px solid var(--line); }
+.lv i.on { background: var(--sign); border-color: var(--sign); }
+.crew { display: flex; flex-direction: column; gap: 10px; }
+.card.vacant { border-left-color: var(--line); }
+.cand { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; display: flex; flex-direction: column; gap: 3px; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .choices { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .choice { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: baseline; text-align: left; padding: 10px 14px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--ink-3); color: var(--snow); }

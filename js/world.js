@@ -14,7 +14,7 @@ const TILE_M = 125;                       // dĺžka dlaždice v metroch
 const SAVE_KEY = 'biela-dolina-save-v1';
 /* Ekonomika na jednom mieste, aby sa dala ladiť. */
 const ECON = {
-  admin: 200,          // ľudia a správa strediska, € denne
+  admin: 200,          // správa strediska, € denne
   pisteUpkeep: 10,     // úprava a hliadka, € denne za diel zjazdovky
   goodsShare: 0.5,     // suroviny: podiel z tržby za občerstvenie
   rentalFee: 12,       // € za požičanie výstroja
@@ -265,7 +265,7 @@ function blankState(sd) {
     v: 1, seed: sd, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
     snow: 52, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
     marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
-    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents()
+    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam()
   };
 }
 

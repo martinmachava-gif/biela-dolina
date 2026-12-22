@@ -54,6 +54,8 @@ notify = (kind, p) => {
   } else if (kind === 'nonight') {
     const msg = 'Večerné lyžovanie sa nekoná: od lanovky pri dedine nevedie osvetlená zjazdovka až dolu.';
     toast(msg, 'warn'); logMsg(msg);
+  } else if (kind === 'staff') {
+    toast(p.t, p.good > 0 ? 'good' : 'warn'); logMsg(p.t);
   } else if (kind === 'upgraded') {
     const msg = p.l.name + ': hotové, ' + p.n.toLowerCase() + '.';
     toast(msg, 'good'); logMsg(msg);
@@ -342,14 +344,14 @@ const OPINIONS = {
   happy: ['Skvelý deň na svahu!', 1]
 };
 const INC_N = { ticket: 'Skipasy', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', event: 'Udalosti' };
-const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Úprava zjazdoviek', admin: 'Ľudia a správa', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
+const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Úprava zjazdoviek', admin: 'Správa strediska', staff: 'Zamestnanci', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
 
 const workDay = l => l.work.done - (S.season - 1) * SEASON_DAYS;       // deň sezóny, keď lanovka pôjde s vylepšením
 
 /* Modernizácia v karte lanovky: zoznam, rozbalená položka ukáže účinky a objednávku. */
 let upOpen = null;
 function upEffects(l, k) {
-  const a = liftT(l), b = liftT({ type: l.type, up: (l.up || []).concat(k) }), out = [], cap = T => Math.round(T.group / T.interval * 60);
+  const a = liftT(l), b = liftT({ type: l.type, up: (l.up || []).concat(k) }), out = [], cap = T => Math.round(T.group / (T.interval * (1 - 0.035 * crew('vlekar'))) * 60);
   if (cap(b) !== cap(a)) out.push(['Kapacita', cap(a) + ' → ' + cap(b) + ' ľudí za hodinu']);
   if (b.speed !== a.speed) out.push(['Jazda hore', '−' + Math.round((1 - a.speed / b.speed) * 100) + ' % času']);
   if (b.comfort > a.comfort) out.push(['Pohodlie', b.cover && !a.cover ? 'lepšie, v zlom počasí výrazne' : 'lepšie']);
@@ -414,7 +416,7 @@ const guestWith = g => (guestAge(g) < 16 ? 's rodičmi' : ['na vlastnú päsť',
 const fem = g => /a$/.test(guestName(g));                    // ženské mená v zozname sa končia na a
 const adj = (g, stem) => stem + (fem(g) ? 'á' : 'ý');
 const MOOD_N = {
-  price: 'Cena skipasu', ride: 'Jazdy na svahu', novel: 'Nové zjazdovky', lift: 'Pohodlie lanoviek', queue: 'Čakanie v radoch', broken: 'Porucha lanovky',
+  price: 'Cena skipasu', ride: 'Jazdy na svahu', novel: 'Nové zjazdovky', safe: 'Horská služba', lift: 'Pohodlie lanoviek', queue: 'Čakanie v radoch', broken: 'Porucha lanovky',
   food: 'Jedlo', foodprice: 'Drahé jedlo', full: 'Plný bufet', hungry: 'Hlad', rental: 'Cena požičovne', school: 'Lekcia lyžovania',
   nobase: 'Pešo do dediny', nolift: 'Nedalo sa vyviezť hore', night: 'Večerná atmosféra', snow: 'Málo snehu', groom: 'Neupravené zjazdovky', event: 'Dnešná udalosť'
 };
@@ -560,7 +562,7 @@ function selCard() {
       <div class="row"><span>Šikmá dĺžka</span><span>${nf(liftTech(l).len)} m</span></div>
       <div class="row"><span>Prevýšenie</span><span>${liftTech(l).dh} m</span></div>
       <div class="row"><span>Horná stanica</span><span>${nf(liftTech(l).hi)} m n. m.</span></div>
-      <div class="row"><span>Kapacita</span><span>${Math.round(T.group / T.interval * 60)} ľudí za hodinu</span></div>
+      <div class="row"><span>Kapacita</span><span>${nf(liftPerHour(l))} ľudí za hodinu</span></div>
       <div class="row"><span>Prevádzka</span><span>${fmt(T.upkeep)} denne</span></div>
       <div class="row"><span>Stav</span><span data-live="sel"></span></div>
       <h5>Rad</h5>
@@ -730,7 +732,8 @@ function panelMoney() {
     ${fx.lifts ? `<div class="row"><span>Lanovky</span><span>${fmt(fx.lifts)}</span></div>` : ''}
     ${fx.buildings ? `<div class="row"><span>Budovy</span><span>${fmt(fx.buildings)}</span></div>` : ''}
     ${fx.pistes ? `<div class="row"><span>Úprava zjazdoviek</span><span>${fmt(fx.pistes)}</span></div>` : ''}
-    <div class="row"><span>Ľudia a správa</span><span>${fmt(fx.admin)}</span></div>
+    <div class="row"><span>Správa strediska</span><span>${fmt(fx.admin)}</span></div>
+    ${fx.staff ? `<div class="row"><span>Zamestnanci</span><span>${fmt(fx.staff)}</span></div>` : ''}
     <div class="row total"><span>Spolu denne</span><span>${fmt(fx.sum)}</span></div>
     <div class="row"><span>Na pokrytie treba</span><span>${Math.ceil(fx.sum / S.price)} hostí denne</span></div>
     <div class="row"><span>Letná údržba po sezóne</span><span>${fmt(summerBill())}</span></div>
@@ -800,6 +803,60 @@ function panelGuests() {
   </section>`;
 }
 
+/* ---------- Ľudia ---------- */
+let teamOpen = null, fireAsk = null;
+const lvDots = n => `<span class="lv" role="img" aria-label="úroveň ${n} z 5">${[1, 2, 3, 4, 5].map(i => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+const fxRows = (r, c) => ROLES[r].fx(c).map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join('');
+const crewOf = p => p.lv * (p.tr === 'hviezda' ? 1.2 : 1);
+
+function personCard(r, p) {
+  const away = crewAway(p), fair = wageFor(r, p), left = p.away - evDay(), T = trainCost(r, p), low = p.w < fair * 0.97;
+  const fire = fireAsk === r;
+  return `<div class="card${p.mo < 35 ? ' alert' : ''}">
+    <h4>${esc(ROLES[r].n)}</h4>
+    <p class="sub">${esc(p.n)}${p.tr ? ' · ' + TRAITS[p.tr] : ''}</p>
+    <div class="row"><span>Úroveň</span><span>${lvDots(p.lv)}</span></div>
+    <div class="row"><span>Skúsenosti</span><span>${p.lv >= 5 ? 'najvyššia úroveň' : Math.floor(100 * p.xp / xpNeed(p)) + ' % k úrovni ' + (p.lv + 1)}</span></div>
+    <div class="row"><span>Mzda</span><span>${fmt(p.w)} denne</span></div>
+    ${low ? `<div class="row"><span>Bežná mzda</span><span>${fmt(fair)} denne</span></div>` : ''}
+    <div class="row"><span>Chuť zostať</span><span>${Math.round(p.mo)} %</span></div>
+    <div class="moodbar"><i class="${p.mo >= 60 ? 'hi' : p.mo >= 35 ? 'mid' : 'lo'}" style="width:${Math.round(p.mo)}%"></i></div>
+    ${away ? `<p class="note">Je na školení, späť ${left === 1 ? 'zajtra' : 'o ' + evDays(left)}. Miesto je dovtedy bez účinku.</p>` : fxRows(r, crewOf(p))}
+    ${low ? '<p class="note">Zarába menej, než je pre túto úroveň bežné, a postupne stráca chuť zostať.</p>' : ''}
+    <div class="btns">
+      <button type="button" class="btn" data-act="team-raise" data-r="${r}">Zvýšiť mzdu</button>
+      <button type="button" class="btn" data-act="team-bonus" data-r="${r}"${canBonus(p) && S.money >= bonusCost(p) ? '' : ' disabled'}>Odmena ${fmt(bonusCost(p))}</button>
+      ${p.lv < 5 && !away ? `<button type="button" class="btn" data-act="team-train" data-r="${r}"${S.money >= T ? '' : ' disabled'}>Školenie ${fmt(T)}</button>` : ''}
+      <button type="button" class="btn${fire ? ' primary' : ''}" data-act="team-fire" data-r="${r}">${fire ? 'Naozaj? Odstupné ' + fmt(p.w * 5) : 'Prepustiť'}</button>
+    </div>
+  </div>`;
+}
+function vacantCard(r) {
+  const on = teamOpen === r, ok = roleOk(r), pool = S.team.pool[r] || [];
+  return `<div class="card vacant">
+    <h4>${esc(ROLES[r].n)}</h4>
+    <p class="note">${ROLES[r].d}</p>
+    ${ok ? '' : `<p class="note">Najprv postav ${ROLES[r].need}.</p>`}
+    ${ok ? `<div class="btns"><button type="button" class="btn" data-act="team-open" data-r="${r}" aria-expanded="${on}">${on ? 'Zavrieť výber' : 'Vybrať z uchádzačov'}</button></div>` : ''}
+    ${ok && on ? (pool.length ? pool.map(p => `<div class="cand">
+      <div class="row"><span><b>${esc(p.n)}</b></span><span>${lvDots(p.lv)}</span></div>
+      ${p.tr ? `<p class="note">${TRAITS[p.tr]}</p>` : ''}
+      ${fxRows(r, crewOf(p))}
+      <div class="btns"><button type="button" class="btn primary" data-act="team-hire" data-r="${r}" data-id="${p.id}"${S.money >= hireCost(p) ? '' : ' disabled'}>Prijať za ${fmt(p.w)} denne</button></div>
+      <p class="note">Nábor stojí jednorazovo ${fmt(hireCost(p))}.</p>
+    </div>`).join('') : '<p class="note">Všetci uchádzači sú preč, čoskoro prídu noví.</p>') : ''}
+  </div>`;
+}
+function panelTeam() {
+  const n = Object.keys(S.team.who).length, left = S.team.next - evDay();
+  return `<section><h3>Tím</h3>
+    <div class="row"><span>Obsadené miesta</span><span>${n} z ${Object.keys(ROLES).length}</span></div>
+    <div class="row"><span>Mzdy spolu</span><span>${fmt(staffPay())} denne</span></div>
+    <div class="row"><span>Noví uchádzači</span><span>${left <= 1 ? 'zajtra' : 'o ' + evDays(left)}</span></div>
+    <p class="note">Bežnú obsluhu platíš v prevádzke lanoviek a budov. Títo ľudia sú navyše a ich mzda sa oplatí, až keď má stredisko dosť hostí.</p>
+  </section>
+  <section class="crew">${Object.keys(ROLES).map(r => (S.team.who[r] ? personCard(r, S.team.who[r]) : vacantCard(r))).join('')}</section>`;
+}
 function panelGoals() {
   const done = GOALS.filter(g => S.goals[g.id]).length;
   return `<section><h3>Splnené ${done} z ${GOALS.length}</h3>
@@ -837,13 +894,13 @@ function liveVals() {
     const l = sel.o, T = liftT(l), hrs = (clamp(S.clock, DAY_START, liftCloseT()) - DAY_START) / 60;
     v.sel = liftStatus(l);
     v['l-rides'] = String(l._rides || 0);
-    v['l-load'] = hrs > 0.05 ? Math.round(100 * (l._rides || 0) / (T.group / T.interval * 60 * hrs)) + ' % kapacity' : 'ešte nejazdí';
+    v['l-load'] = hrs > 0.05 ? Math.round(100 * (l._rides || 0) / (liftPerHour(l) * hrs)) + ' % kapacity' : 'ešte nejazdí';
     v['l-wait'] = l._rides ? mins(l._wsum / l._rides) : 'bez čakania';
     v['l-wmax'] = mins(l._wmax || 0);
     v['l-qmax'] = (l._qmax || 0) + ' ľudí';
     v['l-q'] = l._queue.length ? l._queue.length + ' ľudí · asi ' + mins(liftWait(l)) : 'nikto';
     v['l-balk'] = (l._balk || 0) + ' ľudí';
-    const cap = T.group / T.interval, qh = l._qh || [];
+    const cap = T.group / liftGap(l), qh = l._qh || [];
     let top = 12, bars = '';
     for (let i = 0; i < 36; i++) top = Math.max(top, qh[i] || 0);
     for (let i = 0; i < 36; i++) {
@@ -882,7 +939,7 @@ function updatePanel() {
   const panel = $('panel');
   if (panelDirty) {
     panelDirty = false;
-    panel.innerHTML = tab === 'resort' ? panelResort() : tab === 'money' ? panelMoney() : tab === 'guests' ? panelGuests() : panelGoals();
+    panel.innerHTML = tab === 'resort' ? panelResort() : tab === 'money' ? panelMoney() : tab === 'guests' ? panelGuests() : tab === 'team' ? panelTeam() : panelGoals();
   }
   const v = liveVals();
   for (const el of panel.querySelectorAll('[data-live]')) {
@@ -903,11 +960,33 @@ function setTab(t) {
 }
 
 function panelAction(act, el) {
+  if (act !== 'team-fire') fireAsk = null;
   switch (act) {
     case 'sel-lift': {
       const l = liftById(Number(el.dataset.id));
       if (l) sel = { k: 'l', o: l };
       break;
+    }
+    case 'team-open':
+      teamOpen = teamOpen === el.dataset.r ? null : el.dataset.r;
+      break;
+    case 'team-hire': {
+      const r = el.dataset.r;
+      if (hirePerson(r, Number(el.dataset.id))) { toast(S.team.who[r].n + ' nastupuje: ' + ROLES[r].n.toLowerCase() + '.', 'good'); teamOpen = null; }
+      break;
+    }
+    case 'team-raise': raisePerson(el.dataset.r); break;
+    case 'team-bonus': bonusPerson(el.dataset.r); break;
+    case 'team-train': {
+      const r = el.dataset.r;
+      if (trainPerson(r)) toast(S.team.who[r].n + ' odchádza na školenie, späť o ' + evDays(TRAIN_DAYS) + '.');
+      break;
+    }
+    case 'team-fire': {
+      const r = el.dataset.r;
+      if (fireAsk === r) { firePerson(r); fireAsk = null; panelDirty = true; return; }
+      fireAsk = r; panelDirty = true;
+      return;
     }
     case 'up-open':
       upOpen = upOpen === el.dataset.k ? null : el.dataset.k;

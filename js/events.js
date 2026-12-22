@@ -13,7 +13,7 @@ const evOn = m => { const d = evDay(); return d >= m.from && d <= m.to && !(m.tc
 const evMod = k => S.ev.mods.reduce((a, m) => (m.k === k && evOn(m) ? a * m.v : a), 1);
 const evAdd = (k, v, first, days, t, tc) => S.ev.mods.push({ k, v, from: evDay() + first, to: evDay() + first + days - 1, t, tc: tc || 0 });
 const evLater = (id, inDays, p) => S.ev.due.push({ id, day: evDay() + inDays, p: p || {} });
-const evRep = v => { S.rep = clamp(S.rep + v, 0, 100); };
+const evRep = v => { S.rep = clamp(S.rep + (v < 0 ? v * (1 - 0.06 * crew('zachranar')) : v), 0, 100); };
 /* Lavínová uzávera platí pre čierne diely. */
 let evBlack = false;
 const evShut = i => evBlack && diff[i] === 2;
@@ -77,7 +77,7 @@ const EVENTS = {
     text: p => p.who + ' leží pri kraji zjazdovky a nemôže sa postaviť na nohu. Okolo sa zbiehajú ďalší lyžiari.',
     opts: p => [
       { t: 'Zavolať vrtuľník', d: 'Najrýchlejšia pomoc. Ľudia si zapamätajú, že sa o hostí staráš.', c: p.heli, go() { evRep(2); evAll('event', 2); return 'Vrtuľník bol na mieste o desať minút. Hostia tlieskali.'; } },
-      { t: 'Zviezť na saniach', d: 'Zvládne to tvoja hliadka a je to zadarmo. Občas to trvá pridlho.', go() { if (Math.random() < 0.35) { evRep(-2.5); evAll('event', -3); return 'Hliadka sa na svahu zdržala a čakanie v mraze všetko zhoršilo. Rodina napísala sťažnosť.'; } return 'Hliadka prišla rýchlo a v dedine už čakala sanitka.'; } },
+      { t: 'Zviezť na saniach', d: 'Zvládne to tvoja hliadka a je to zadarmo. ' + (crew('zachranar') >= 3 ? 'Skúsená horská služba sa zdrží len málokedy.' : 'Občas to trvá pridlho.'), go() { if (Math.random() < 0.35 * Math.max(0.15, 1 - 0.16 * crew('zachranar'))) { evRep(-2.5); evAll('event', -3); return 'Hliadka sa na svahu zdržala a čakanie v mraze všetko zhoršilo. Rodina napísala sťažnosť.'; } return 'Hliadka prišla rýchlo a v dedine už čakala sanitka.'; } },
       { t: 'Sane a ochranné siete', d: 'Hliadka pomôže a ty dáš na kraj zjazdoviek siete. Do konca sezóny bude úrazov výrazne menej.', c: p.nets, go() { S.ev.safe = S.season; evRep(1); return 'Siete sú natiahnuté. Rodiny s deťmi si to všimli.'; } }
     ]
   },
@@ -235,7 +235,7 @@ function evSchedule() {
   if (d < E.next || S.today.closed || S.day > SEASON_DAYS - 3) return;
   const can = Object.keys(EVENTS).filter(k => !(d - E.last[k] < EV_REPEAT) && EVENTS[k].ok());
   if (!can.length) return;
-  const ws = can.map(k => EVENTS[k].w * (k === 'uraz' && E.safe === S.season ? 0.2 : 1));
+  const ws = can.map(k => EVENTS[k].w * (k === 'uraz' ? (E.safe === S.season ? 0.2 : 1) * Math.max(0.2, 1 - 0.13 * crew('zachranar')) : 1));
   const id = pickWeighted(can, ws), at = EVENTS[id].at;
   E.plan = { day: d, id, at: Math.round(at[0] + Math.random() * (at[1] - at[0])) };
 }
