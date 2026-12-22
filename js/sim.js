@@ -400,6 +400,7 @@ function startDay() {
   nightNow = false; nightTried = false;
   skiers = [];
   closedToday = false;
+  undoClear();
   S.today = { inc: {}, exp: {}, vis: 0, gone: 0, sat: 0, c: {}, rent: 0, school: 0, night: false, nightVis: 0 };
   heatUse.fill(0); heatMood.fill(0);
   for (const b of S.buildings) { b._occ = 0; b._served = 0; b.day = { n: 0, inc: 0, full: 0 }; }
@@ -1013,6 +1014,7 @@ function paintPiste(x, y) {
   const c = pisteCost(i);
   if (S.money < c) { notify('warn', 'Na ďalší kus zjazdovky nemáš peniaze.'); return false; }
   S.piste[i] = 1; spend(c);
+  undoPush({ k: 'p+', t: [i], c });
   navDirty = true;
   return true;
 }
@@ -1041,6 +1043,7 @@ function buildLift(type, x1, y1, x2, y2) {
     if (!taken.has(cand)) { name = cand; break; }
   }
   const l = { id: S.nextId++, type, x1, y1, x2, y2, name, open: true, cost: c.cost };
+  undoPush({ k: 'l+', l, c: c.cost, p: [idx(x1, y1), idx(x2, y2)].filter(i => S.piste[i]) });
   S.piste[idx(x1, y1)] = 0; S.piste[idx(x2, y2)] = 0;
   S.lifts.push(l);
   spend(c.cost);
@@ -1066,6 +1069,7 @@ function placeBuilding(type, x, y) {
   const b = { id: S.nextId++, type, x, y, _occ: 0, _served: 0 };
   S.buildings.push(b);
   spend(BUILDINGS[type].cost);
+  undoPush({ k: 'b+', b, c: BUILDINGS[type].cost });
   rebuildTileObj();
   navDirty = true;
   return b;
@@ -1099,11 +1103,13 @@ function demolishAt(x, y, pisteOnly) {
   if (o) {
     if (pisteOnly) return null;
     if (o.k === 'v') { notify('warn', 'Dedinu zbúrať nemôžeš.'); return null; }
-    if (o.k === 'l') { notify('info', o.o.name + ' je zbúraná, vrátilo sa ' + fmt(removeLift(o.o)) + '.'); return 'lift'; }
-    notify('info', BUILDINGS[o.o.type].name + ': zbúrané, vrátilo sa ' + fmt(removeBuilding(o.o)) + '.');
+    const at = (o.k === 'l' ? S.lifts : S.buildings).indexOf(o.o), back = o.k === 'l' ? removeLift(o.o) : removeBuilding(o.o);
+    undoPush(o.k === 'l' ? { k: 'l-', l: o.o, c: back, at } : { k: 'b-', b: o.o, c: back, at });
+    if (o.k === 'l') { notify('info', o.o.name + ' je zbúraná, vrátilo sa ' + fmt(back) + '.'); return 'lift'; }
+    notify('info', BUILDINGS[o.o.type].name + ': zbúrané, vrátilo sa ' + fmt(back) + '.');
     return 'building';
   }
-  if (S.piste[i]) { S.piste[i] = 0; navDirty = true; return 'piste'; }
+  if (S.piste[i]) { S.piste[i] = 0; undoPush({ k: 'p-', t: [i], c: 0 }); navDirty = true; return 'piste'; }
   return null;
 }
 
@@ -1124,6 +1130,7 @@ function upgradeLift(l, k) {
   l.work = { k, s: S.season, from: d + 1, done: d + 1 + LIFT_UPS[l.type][k].days };
   l.cost = (l.cost || 0) + c.cost;
   spend(c.cost);
+  undoPush({ k: 'up', l, key: k, c: c.cost });
   panelDirty = true;
   return true;
 }

@@ -273,8 +273,25 @@ function blankState(sd) {
 function serialize() {
   return JSON.parse(JSON.stringify(S, (k, v) => k[0] === '_' ? undefined : v));
 }
+/* Načítaná hra začína deň vždy od rána. Zo stavu uprostred dňa preto treba odrátať, čo dnešná prevádzka už zarobila
+   a minula, inak by sa to započítalo dvakrát. Stavby, nábor a rozhodnutia ostávajú. */
+const DAY_FLOW = { inc: ['ticket', 'night', 'food', 'rental', 'school'], exp: ['goods', 'repairs', 'lifts', 'light'] };
+function snapshotState() {
+  const d = serialize(), t = d.today;
+  if (d.over || !t) return d;
+  for (const k of DAY_FLOW.inc) { d.money -= t.inc[k] || 0; delete t.inc[k]; }
+  for (const k of DAY_FLOW.exp) { d.money += t.exp[k] || 0; delete t.exp[k]; }
+  d.money = Math.round(d.money * 100) / 100;
+  if (evLive && d.ev.plan) d.ev.plan.done = false;      // na udalosť bez odpovede sa hra spýta znova
+  return d;
+}
+let lastSave = null;                                    // čo táto karta naposledy uložila
 function saveLocal() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); } catch (e) { /* úložisko nemusí byť dostupné */ }
+  try { const t = JSON.stringify(snapshotState()); localStorage.setItem(SAVE_KEY, t); lastSave = t; } catch (e) { /* úložisko nemusí byť dostupné */ }
+}
+/* Pri odchode zo stránky. Ak medzitým uložila iná karta, jej novšia hra sa neprepíše. */
+function saveOnLeave() {
+  try { if (S && !S.over && localStorage.getItem(SAVE_KEY) === lastSave) saveLocal(); } catch (e) { /* nič */ }
 }
 function loadLocal() {
   try {
@@ -284,4 +301,3 @@ function loadLocal() {
     return d && d.v === 1 ? d : null;
   } catch (e) { return null; }
 }
-function clearLocal() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* nič */ } }

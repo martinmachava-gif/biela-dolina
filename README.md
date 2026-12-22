@@ -14,6 +14,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
 - **Večerné lyžovanie** na osvetlených zjazdovkách.
 - **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
+- **Pohodlie:** návod krok za krokom, krok späť, tri uložené hry a prenos medzi zariadeniami.
 - **Technika:** zariadenia majú skutočné predlohy s názvami, parametrami a opisom fungovania.
 
 ## Spustenie
@@ -26,12 +27,12 @@ python3 -m http.server 8765
 
 Potom otvor `http://localhost:8765`.
 
-Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). Bez podpory WebGL sa prepne do plochého 2D zobrazenia. Rozohraná hra sa ukladá každé herné ráno do úložiska prehliadača.
+Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). Bez podpory WebGL sa prepne do plochého 2D zobrazenia. Rozohraná hra sa ukladá do úložiska prehliadača každé herné ráno a pri odchode zo stránky. V okne Uložené hry sú tri miesta na ručné uloženie, záloha a prenos do iného zariadenia súborom alebo kódom.
 
 ## Ovládanie
 
 - Myš: ťahanie posúva mapu, koliesko približuje, pravé tlačidlo otáča.
-- Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `M` zvuk, `Esc` zruší nástroj.
+- Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `M` zvuk, `Esc` zruší nástroj, `Ctrl Z` alebo `Cmd Z` vráti posledný krok.
 - Dotyk: dva prsty na posun a priblíženie.
 
 ## Štruktúra
@@ -43,6 +44,9 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/sim.js` | simulácia hostí, radov, ekonomiky a dňa |
 | `js/events.js` | udalosti, možnosti a ich následky |
 | `js/staff.js` | zamestnanci, mzdy a skúsenosti |
+| `js/undo.js` | krok späť |
+| `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |
+| `js/guide.js` | návod pre nových hráčov |
 | `js/audio.js`, `zvuk/` | prehrávanie zvukov a nahrávky |
 | `js/tech.js` | skutočné názvy a údaje o technike |
 | `js/render.js` | 2D kreslenie a podklad pre 3D |

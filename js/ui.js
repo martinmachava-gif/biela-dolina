@@ -112,7 +112,8 @@ function toolDefs() {
 function buildTools() {
   const nav = $('tools');
   nav.innerHTML = '';
-  for (const g of toolDefs()) {
+  const defs = toolDefs();
+  for (const g of defs) {
     const h = document.createElement('h2');
     h.textContent = g.g;
     nav.appendChild(h);
@@ -131,7 +132,15 @@ function buildTools() {
       b._def = it;
       nav.appendChild(b);
     }
+    if (g === defs[0]) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tool'; b.id = 'btn-undo'; b.title = 'Ctrl+Z alebo Cmd+Z';
+      b.innerHTML = '<span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9h9a5 5 0 0 1 0 10H8M9 4.500 4.500 9 9 13.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><span class="nm">Krok späť</span><span class="ct"></span></span>';
+      b.addEventListener('click', doUndo);
+      nav.appendChild(b);
+    }
   }
+  updateUndo();
   setTool(toolDefs()[0].items[0]);
 }
 
@@ -239,7 +248,7 @@ function bindMap() {
     if (MODE3D && (ev.button !== 0 || tool.kind === 'select' || (ev.pointerType === 'touch' && !ev.isPrimary))) return;
     const t = tileAt(ev);
     if (!t) return;
-    hover = t; painting = true; lastPaint = t;
+    hover = t; painting = true; lastPaint = t; undoStroke++;
     try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* nič */ }
     applyTool(t, true);
   });
@@ -1105,17 +1114,24 @@ function showTechIndex() {
 function showWelcome() {
   showModal(`<h2 id="modal-title">Vitaj v Bielej doline</h2>
     <p>Dedina pod kopcom ti zverila jeden vlek a kúsok svahu. Sprav z nich stredisko, o ktorom sa bude hovoriť.</p>
+    <p>Návod ťa prevedie prvým dňom: postavíš bufet, rozšíriš zjazdovku, pridáš druhú lanovku a pozrieš si účty. Zaberie pár minút a môžeš ho kedykoľvek ukončiť.</p>
+    <div class="btns"><button type="button" class="btn primary" data-m="guide">Začať s návodom</button><button type="button" class="btn" data-m="start">Začať bez návodu</button><button type="button" class="btn" data-m="saves">Mám uloženú hru</button></div>`);
+}
+function showHelp() {
+  showModal(`<h2 id="modal-title">Ako hrať</h2>
     <ol>
       <li><span><b>Zjazdovky kresli ťahaním.</b> Musia viesť od hornej stanice stále dolu, až k dedine alebo k dolnej stanici niektorej lanovky.</span></li>
       <li><span><b>Lanovku postavíš dvoma klikmi.</b> Najprv dolná stanica, potom horná. Výkričník na stanici znamená, že od nej nevedie zjazdovka.</span></li>
       <li><span><b>Hostia chcú jesť, požičať si lyže a nečakať v rade.</b> Čo im chýba, nájdeš v karte Hostia.</span></li>
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
-      <li><span><b>Lanovky sa kazia.</b> V karte Stredisko si vyberieš, koľko dáš na údržbu, a nájdeš tam aj predpoveď počasia na tri dni.</span></li>
+      <li><span><b>Lanovky sa kazia.</b> V karte Stredisko si vyberieš, koľko dáš na údržbu, a nájdeš tam aj predpoveď počasia na tri dni. Klikni na lanovku a môžeš ju aj modernizovať.</span></li>
+      <li><span><b>Väčšiemu stredisku pomôžu ľudia.</b> V karte Ľudia vyberieš z uchádzačov na päť miest. V malom stredisku sa ich mzda ešte nevráti.</span></li>
+      <li><span><b>Pomýliť sa môžeš.</b> Krok späť vráti dnešnú stavbu, zjazdovku aj búranie za plnú sumu. Ráno už platí všetko natrvalo.</span></li>
     </ol>
     ${MODE3D ? '<p class="note"><b>Kamera:</b> koliesko približuje až k jednotlivým hosťom, pravé tlačidlo myši otáča, s nástrojom Výber mapu posúvaš ťahaním. Fungujú aj klávesy W A S D, Q a E na otáčanie, R a F na priblíženie. Na dotykovej obrazovke použi dva prsty.</p>' : ''}
-    <p class="note">Medzerník pozastaví čas, klávesy 1 až 5 menia rýchlosť (¼× je pomalý chod na pozeranie zblízka, 40× preletí deň za pár sekúnd), M vypne zvuk, Esc zruší nástroj. Hra sa ukladá každé ráno do tohto prehliadača.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="start">Začať sezónu</button></div>`);
+    <p class="note">Medzerník pozastaví čas, klávesy 1 až 5 menia rýchlosť (¼× je pomalý chod na pozeranie zblízka, 40× preletí deň za pár sekúnd), Ctrl+Z alebo Cmd+Z je krok späť, M vypne zvuk, Esc zruší nástroj.</p>
+    <div class="btns"><button type="button" class="btn primary" data-m="${S.over ? 'over' : 'close'}">Späť do hry</button>${S.over ? '' : '<button type="button" class="btn" data-m="guide">Spustiť návod</button>'}</div>`);
 }
 
 /* Udalosť: hra stojí, kým sa hráč nerozhodne. Tlačidlá ožijú až o chvíľu, aby ich netrafil klik mierený na mapu. */
@@ -1164,25 +1180,129 @@ function showSeason(p) {
 function showGameOver() {
   showModal(`<h2 id="modal-title">Stredisko zavrela banka</h2>
     <p>Pokladňa ostala priveľmi dlho hlboko v mínuse a veritelia si prevzali lanovky. Biela dolina prežila ${S.season} ${S.season === 1 ? 'sezónu' : S.season < 5 ? 'sezóny' : 'sezón'}.</p>
-    <div class="btns"><button type="button" class="btn primary" data-m="new">Skúsiť to znova</button></div>`);
+    <div class="btns"><button type="button" class="btn primary" data-m="new">Skúsiť to znova</button><button type="button" class="btn" data-m="saves">Uložené hry</button></div>`);
+}
+
+/* ---------- Uložené hry ---------- */
+
+let svAsk = null, svMsg = '', svPaste = false, svCode = '';
+const IN_FRAME = !!window.claude;             // v artefakte prehliadač sťahovanie nedovolí, ostáva kód
+const liftWord = n => n + (n === 1 ? ' lanovka' : n > 1 && n < 5 ? ' lanovky' : ' lanoviek');
+const saveInfo = g => `${g.S.season}. sezóna, ${g.S.day + 1}. deň · ${fmt(g.S.money)} · ${liftWord(g.S.lifts.length)}`;
+const saveWhen = g => (g.at ? 'uložené ' + new Date(g.at).toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+function showSaves(msg) {
+  svMsg = msg || '';
+  svCode = '';                                  // kód je hotový ešte pred kliknutím, Safari inak kopírovanie odmietne
+  gameCode().then(c => { svCode = c; }, () => { /* pripraví sa pri kliknutí */ });
+  const ask = (a, t, q) => `<button type="button" class="btn${svAsk === a ? ' primary' : ''}" data-m="sv:${a}">${svAsk === a ? q : t}</button>`;
+  const slot = n => {
+    const g = slotRead(n);
+    return `<div class="slot"><div><b>Miesto ${n}</b><span>${g ? saveInfo(g) : 'prázdne'}</span>${g ? `<span>${saveWhen(g)}</span>` : ''}</div>
+      <div class="btns">${S.over ? '' : g ? ask('save-' + n, 'Uložiť sem', 'Naozaj prepísať?') : `<button type="button" class="btn" data-m="sv:save-${n}">Uložiť sem</button>`}
+      ${g ? ask('load-' + n, 'Načítať', 'Naozaj načítať?') + ask('del-' + n, 'Zmazať', 'Naozaj zmazať?') : ''}</div></div>`;
+  };
+  const z = slotRead(SLOT_BACKUP), top = $('modal-card').scrollTop, was = !$('modal').hidden && !!$('modal-card').querySelector('.slots');
+  showModal(`<h2 id="modal-title">Uložené hry</h2>
+    ${svMsg ? `<p class="svmsg" role="status">${esc(svMsg)}</p>` : ''}
+    <p class="note">Rozohraná hra: ${saveInfo({ S })}. Ukladá sa sama každé ráno a keď zo stránky odídeš. Načítaná hra začína deň vždy od rána, stavby ti ostanú.</p>
+    <div class="slots">${SLOTS.map(slot).join('')}
+      ${z ? `<div class="slot"><div><b>Záloha</b><span>${saveInfo(z)}</span><span>hra, ktorú naposledy nahradila iná</span></div><div class="btns">${ask('load-' + SLOT_BACKUP, 'Načítať', 'Naozaj načítať?')}</div></div>` : ''}
+    </div>
+    <h3>Prenos do iného zariadenia</h3>
+    <p class="note">Hry ostávajú v tomto prehliadači. Do telefónu alebo iného počítača ich prenesieš ${IN_FRAME ? 'kódom' : 'súborom alebo kódom'}.</p>
+    <div class="btns">
+      ${IN_FRAME ? '' : '<button type="button" class="btn" data-m="sv:file">Stiahnuť súbor</button>'}
+      <button type="button" class="btn" data-m="sv:copy">Skopírovať kód</button>
+      <label class="btn filebtn">Načítať súbor<input type="file" id="sv-file" accept=".json,application/json"></label>
+      <button type="button" class="btn" data-m="sv:paste" aria-expanded="${svPaste}">Vložiť kód</button>
+    </div>
+    ${svPaste ? '<div class="paste"><label for="sv-code">Kód hry z iného zariadenia</label><textarea id="sv-code" rows="4" spellcheck="false" autocomplete="off"></textarea><div class="btns"><button type="button" class="btn primary" data-m="sv:use">Načítať hru z kódu</button></div></div>' : ''}
+    <div class="btns"><button type="button" class="btn primary" data-m="${S.over ? 'over' : 'close'}">Zavrieť</button></div>`);
+  if (was) $('modal-card').scrollTop = top;
+}
+/* Spoločné pre novú, načítanú aj prenesenú hru. */
+function afterLoad() {
+  sel = null; liftStart = null; flakes.length = 0; teamOpen = null; upOpen = null; fireAsk = null;
+  terrainDirty = true; staticDirty = true; panelDirty = true;
+  setTab('resort');
+  setSpeed(S.over ? 0 : SPEEDS.includes(S.speed) ? S.speed : 1);
+  updateHud(); guideShown = -2; guideTick();
+}
+function useGame(g, bad) {
+  if (!g) { showSaves(bad); return; }
+  if (!replaceGame(g.S)) { afterLoad(); showSaves('Hru sa nepodarilo spustiť, je poškodená. Tvoja rozohraná hra ostala.'); return; }
+  svPaste = false; S.intro = false;
+  afterLoad(); closeModal();
+  if (S.over) { showGameOver(); return; }
+  toast('Hra je načítaná: ' + S.season + '. sezóna, ' + (S.day + 1) + '. deň.', 'good');
+}
+async function savesAction(a) {
+  const [act, n] = a.split('-');
+  if (['save', 'load', 'del'].includes(act)) {
+    if (svAsk !== a && slotRead(n)) { svAsk = a; showSaves(); const b = $('modal-card').querySelector(`[data-m="sv:${a}"]`); if (b) b.focus({ preventScroll: true }); return; }
+    svAsk = null;
+    if (act === 'load') { useGame(slotRead(n), 'Táto uložená hra sa nedá prečítať.'); return; }
+    if (act === 'del') { slotDel(n); showSaves('Miesto ' + n + ' je voľné.'); return; }
+    showSaves(slotPut(n, packGame()) ? 'Hra je uložená na miesto ' + n + '.' : 'Uložiť sa nepodarilo, prehliadač nedovolí zapisovať alebo je úložisko plné.');
+    return;
+  }
+  svAsk = null;
+  if (act === 'paste') { svPaste = !svPaste; showSaves(); if (svPaste) $('sv-code').focus(); return; }
+  if (act === 'use') { const t = $('sv-code').value; useGame(await readCode(t), t.trim() ? 'Tento kód nie je celá hra Biela dolina. Skopíruj ho znova od začiatku po koniec.' : 'Najprv vlož kód.'); return; }
+  if (act === 'file') {
+    const u = URL.createObjectURL(new Blob([JSON.stringify(packGame())], { type: 'application/json' })), l = document.createElement('a');
+    l.href = u; l.download = 'biela-dolina-sezona-' + S.season + '-den-' + (S.day + 1) + '.json';
+    l.click(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+    showSaves('Súbor s hrou sa sťahuje.');
+    return;
+  }
+  if (act === 'copy') {
+    const code = svCode || await gameCode();
+    try { await navigator.clipboard.writeText(code); showSaves('Kód je skopírovaný. V druhom zariadení otvor Uložené hry a zvoľ Vložiť kód.'); }
+    catch (e) { svPaste = true; showSaves('Kopírovanie prehliadač nedovolil. Kód je v poli nižšie, označ ho a skopíruj ručne.'); $('sv-code').value = code; $('sv-code').select(); }
+  }
+}
+async function savesFile(f) {
+  svAsk = null;
+  if (f.size > GAME_MAX) { showSaves('Súbor je príliš veľký, toto nie je uložená hra.'); return; }
+  let t = '';
+  try { t = await f.text(); } catch (e) { /* spracuje sa ako zlý súbor */ }
+  useGame(await readCode(t), 'Tento súbor nie je uložená hra Biela dolina.');
+}
+
+function doUndo() {
+  if (S.over) return;
+  const r = undoLast();
+  if (!r) { toast('Dnes nie je čo vrátiť.'); return; }
+  if (!r.ok) { toast('Na vrátenie nemáš dosť peňazí: ' + r.name + ', ' + fmt(-r.money) + '.', 'warn'); return; }
+  liftStart = null;
+  if (sel && sel.k !== 'g' && !(sel.k === 'l' ? S.lifts : S.buildings).includes(sel.o)) sel = null;
+  toast('Vrátené: ' + r.name + (r.money ? ', ' + signed(r.money) : '') + '.', 'good');
+  updateUndo(); updateHud();
+}
+function updateUndo() {
+  const b = $('btn-undo'), a = undoLog[undoLog.length - 1], t = a ? undoName(a) : 'dnes nie je čo vrátiť';
+  if (!b) return;
+  b.disabled = !a;
+  const c = b.querySelector('.ct');
+  if (c.textContent !== t) c.textContent = t;
 }
 
 function showNewConfirm() {
   showModal(`<h2 id="modal-title">Začať odznova?</h2>
-    <p>Rozohrané stredisko sa zmaže a dostaneš novú horu.</p>
+    <p>Dostaneš novú horu a začneš od jedného vleku.${S.over ? '' : ' Rozohraná hra sa odloží do zálohy medzi uložené hry a nahradí predošlú zálohu.'}</p>
     <div class="btns">
-      <button type="button" class="btn" data-m="close">Späť do hry</button>
+      <button type="button" class="btn" data-m="${S.over ? 'over' : 'close'}">Späť do hry</button>
+      <button type="button" class="btn" data-m="saves">Najprv uložiť</button>
       <button type="button" class="btn primary" data-m="new">Nová hra</button>
     </div>`);
 }
 
 function freshGame() {
-  clearLocal();
+  if (!S.over) slotPut(SLOT_BACKUP, packGame());
+  evLive = null;
   newGame(1 + Math.floor(Math.random() * 9000));
-  sel = null; liftStart = null; flakes.length = 0;
-  setSpeed(1);
-  setTab('resort');
-  terrainDirty = true; staticDirty = true; panelDirty = true;
+  afterLoad();
   showWelcome();
 }
 
@@ -1197,7 +1317,7 @@ function resize() {
   }
   let w = wrap.clientWidth;
   if (!window.matchMedia('(max-width: 980px)').matches) {
-    const availH = wrap.clientHeight - $('hint').offsetHeight - 8;
+    const g = $('guide'), availH = wrap.clientHeight - $('hint').offsetHeight - 8 - (g.hidden ? 0 : g.offsetHeight + 8);
     w = Math.max(280, Math.min(w, Math.floor(availH * W / H)));
   }
   if (w < 50) return;
@@ -1230,7 +1350,7 @@ function frame(now) {
   if (staticDirty) drawStatic();
   draw(dtR);
   sndUpdate(dtR, modalOpen || S.over);
-  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); }
+  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); }
   requestAnimationFrame(frame);
 }
 
@@ -1259,7 +1379,12 @@ function bindUi() {
     const b = ev.target.closest('[data-act]');
     if (b) panelAction(b.dataset.act, b);
   });
-  $('btn-help').addEventListener('click', showWelcome);
+  $('btn-help').addEventListener('click', showHelp);
+  $('btn-saves').addEventListener('click', () => { svAsk = null; svPaste = false; showSaves(); });
+  $('guide').addEventListener('click', guideClick);
+  $('modal-card').addEventListener('change', ev => { if (ev.target.id === 'sv-file' && ev.target.files[0]) savesFile(ev.target.files[0]); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveOnLeave(); });
+  window.addEventListener('pagehide', saveOnLeave);
   $('btn-tech').addEventListener('click', showTechIndex);
   $('layers').addEventListener('click', ev => { const b = ev.target.closest('[data-layer]'); if (b) setLayer(b.dataset.layer); });
   if (MODE3D) {
@@ -1275,13 +1400,19 @@ function bindUi() {
     if (b.dataset.m === 'tech-index') { showTechIndex(); return; }
     if (b.dataset.m.startsWith('ev:')) { pickEvent(Number(b.dataset.m.slice(3))); return; }
     if (b.dataset.m.startsWith('tech:')) { showTech(b.dataset.m.slice(5)); return; }
-    if (b.dataset.m === 'start') S.intro = false;
+    if (b.dataset.m === 'saves') { svAsk = null; svPaste = false; showSaves(); return; }
+    if (b.dataset.m === 'over') { showGameOver(); return; }
+    if (b.dataset.m.startsWith('sv:')) { savesAction(b.dataset.m.slice(3)); return; }
+    if (b.dataset.m === 'start' || b.dataset.m === 'guide') S.intro = false;
+    if (b.dataset.m === 'guide') { guideStart(0); guideShown = -2; if (tab === 'money') setTab('resort'); sel = null; }
+    else if (S.intro) { showWelcome(); return; }
     closeModal();
   });
   window.addEventListener('keydown', ev => {
     if (ev.target.closest && ev.target.closest('input,textarea,select')) return;
     if ((ev.key === 'm' || ev.key === 'M') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { sndToggle(); showSound(); return; }
     if (modalOpen) return;
+    if ((ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); doUndo(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); setSpeed(S.speed > 0 ? 0 : lastSpeed); }
     else if (ev.key === 'Escape') cancelTool();
     else if (ev.key >= '1' && ev.key <= '5') setSpeed(SPEEDS[Number(ev.key) - 1]);
@@ -1306,7 +1437,7 @@ function start(data) {
   requestAnimationFrame(frame);
   if (S.over) showGameOver(); else if (S.intro) showWelcome();
   /* Pri vydaní novej verzie stránky sa rozohraná hra prenesie. */
-  try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ({ S: serialize() })); } catch (e) { /* nič */ }
+  try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ({ S: snapshotState() })); } catch (e) { /* nič */ }
 }
 
 if (window.claude && window.claude.hot && window.claude.hot.ready) {
