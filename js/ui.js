@@ -38,7 +38,10 @@ notify = (kind, p) => {
   if (kind === 'evresult') { toast(p.text, p.good > 0 ? 'good' : p.good < 0 ? 'warn' : ''); logMsg(p.text); return; }
   if (kind === 'warn') toast(p, 'warn');
   else if (kind === 'info') toast(p);
-  else if (kind === 'goal') {
+  else if (kind === 'medal') {
+    panelDirty = true; logMsg(MEDAL_F[p.i] + ' medaila: ' + MEDALS[S.mt][p.i].t);
+    if (!p.first) toast(MEDAL_F[p.i] + ' medaila aj v tejto hre: ' + MEDALS[S.mt][p.i].t + '.', 'good');
+  } else if (kind === 'goal') {
     toast('Cieľ splnený: ' + p.t + (p.r ? '. Odmena ' + fmt(p.r) + '.' : '.'), 'good');
     logMsg('Splnený cieľ „' + p.t + '“');
   } else if (kind === 'day') {
@@ -960,6 +963,27 @@ function scenarioHtml() {
       ${S.sc.done === 'lose' ? '' : scGoals(c)}
     </div></section>`;
 }
+/* Medaily hory: got = [0 alebo 1 za bronz, striebro, zlato] */
+const medalDisc = (i, on) => `<i class="medal m${i}${on ? ' on' : ''}"></i>`;
+const medalRow = got => `<span class="medals" role="img" aria-label="${got.some(Boolean) ? 'Získané medaily: ' + MEDAL_N.filter((n, i) => got[i]).join(', ').toLowerCase() : 'Zatiaľ bez medaily'}">${[0, 1, 2].map(i => medalDisc(i, got[i])).join('')}</span>`;
+const medalList = rec => MEDALS[S.mt].map((g, i) => `<div class="goal md${S.md.got[i] ? ' done' : ''}">${medalDisc(i, rec[i])}<span><span class="gt">${g.t}</span>
+    <span class="rw">${MEDAL_N[i]}${S.md.got[i] ? ', splnené' : ' · teraz: ' + esc(g.now()) + (rec[i] ? ' · medailu už máš' : '')}</span></span></div>`).join('');
+function medalHtml() {
+  if (!medalsOn()) return '';
+  return `<section><h3>Medaily: ${MT().n}</h3>${medalList(medalRecords()[S.mt])}<p class="note">Úlohy nemajú termín a vyhodnotia sa každý večer. Medaily ti ostanú aj po začatí novej hry.</p></section>`;
+}
+/* Prvá medaila svojho druhu na tejto hore si zaslúži okno; počká, kým sa zavrie iné. */
+function medalTick() {
+  if (!S.md || S.md.show == null || modalOpen || S.over) return;
+  const i = S.md.show, rec = medalRecords()[S.mt], left = rec.filter(v => !v).length;
+  S.md.show = null;
+  showModal(`<p class="eyebrow">${MT().n}</p>
+    <h2 id="modal-title">${MEDAL_F[i]} medaila!</h2>
+    <p class="bigmedals">${medalRow(rec)}</p>
+    <p>${MEDALS[S.mt][i].t}: splnené.</p>
+    <p class="note">${left ? 'Na tejto hore ti ' + (left === 1 ? 'chýba ešte jedna medaila' : 'chýbajú ešte dve medaily') + '. Úlohy nájdeš v karte Ciele.' : 'Máš všetky tri medaily tejto hory. Ďalšie čakajú na iných horách.'}</p>
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Hrať ďalej</button>${left ? '' : '<button type="button" class="btn" data-m="mts">Vybrať inú horu</button>'}</div>`);
+}
 function rivalHtml() {
   const R = S.rival;
   if (!R) return '';
@@ -1074,7 +1098,7 @@ function checkProjFin() {
 
 function panelGoals() {
   const done = GOALS.filter(g => S.goals[g.id]).length;
-  return `${scenarioHtml()}${projHtml()}${rivalHtml()}<section><h3>Ciele: ${done} z ${GOALS.length}</h3>
+  return `${scenarioHtml()}${medalHtml()}${projHtml()}${rivalHtml()}<section><h3>Ciele: ${done} z ${GOALS.length}</h3>
     ${GOALS.map(g => `<div class="goal${S.goals[g.id] ? ' done' : ''}"><span class="box"></span>
       <span><span class="gt">${esc(g.t)}</span>${g.r ? `<span class="rw">odmena ${fmt(g.r)}</span>` : ''}</span></div>`).join('')}
   </section>
@@ -1347,6 +1371,7 @@ function showWelcome() {
   const other = S.mt !== 'dolina', M = MT();
   showModal(`<h2 id="modal-title">${other ? M.n : 'Vitaj v Bielej doline'}</h2>
     <p>Dedina pod kopcom ti zverila jeden vlek a kúsok svahu. Sprav z nich stredisko, o ktorom sa bude hovoriť.</p>${other ? `<p><b>Rada pre túto horu:</b> ${M.tip}</p>` : ''}
+    <p>Každá hora má tri úlohy za bronzovú, striebornú a zlatú medailu. Nájdeš ich v karte Ciele.</p>
     <p>Návod ťa prevedie prvým dňom: postavíš bufet, rozšíriš zjazdovku, pridáš druhú lanovku a pozrieš si účty. Zaberie pár minút a môžeš ho kedykoľvek ukončiť.</p>
     <div class="btns"><button type="button" class="btn primary" data-m="guide">Začať s návodom</button><button type="button" class="btn" data-m="start">Začať bez návodu</button><button type="button" class="btn" data-m="scen">Iná hora alebo scenár</button><button type="button" class="btn" data-m="saves">Mám uloženú hru</button></div>`);
 }
@@ -1364,7 +1389,7 @@ function showHelp() {
       <li><span><b>Nie si tu jediný.</b> V druhej sezóne otvoria vo vedľajšej doline konkurenčné stredisko. Kto má navrch, uvidíš v karte Ciele.</span></li>
       <li><span><b>Keď už všetko stojí, začni vo veľkom.</b> Od druhej sezóny sú v karte Ciele štyri veľké projekty: druhý vrchol, železnica, kúpele a nové centrum dediny.</span></li>
       <li><span><b>Pozri sa, čo zarába.</b> Ročný prehľad v karte Financie porovná sezóny, zimu s letom aj jednotlivé odvetvia.</span></li>
-      <li><span><b>Hora mení hru.</b> Pri novej hre si vyberieš zo štyroch. Na nízkych lúkach bojuješ o sneh, v strmom kotli o začiatočníkov.</span></li>
+      <li><span><b>Hora mení hru.</b> Pri novej hre si vyberieš zo štyroch a na každej môžeš získať tri medaily. Na nízkych lúkach bojuješ o sneh, v strmom kotli o začiatočníkov.</span></li>
       <li><span><b>Pomýliť sa môžeš.</b> Krok späť vráti dnešnú stavbu, zjazdovku aj búranie za plnú sumu. Ráno už platí všetko natrvalo.</span></li>
     </ol>
     ${MODE3D ? '<p class="note"><b>Kamera:</b> koliesko približuje až k jednotlivým hosťom, pravé tlačidlo myši otáča, s nástrojom Výber mapu posúvaš ťahaním. Fungujú aj klávesy W A S D, Q a E na otáčanie, R a F na priblíženie. Na dotykovej obrazovke použi dva prsty.</p>' : ''}
@@ -1550,6 +1575,7 @@ function afterLoad() {
   setSpeed(S.over ? 0 : SPEEDS.includes(S.speed) ? S.speed : 1);
   sheetSet(null); toolPrices(); setTool(toolByKind('select'));
   updateHud(); guideShown = -2; guideTick();
+  medalKeep();
 }
 function useGame(g, bad) {
   if (!g) { showSaves(bad); return; }
@@ -1685,7 +1711,7 @@ function frame(now) {
   if (staticDirty) drawStatic();
   draw(dtR);
   sndUpdate(dtR, modalOpen || S.over);
-  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); checkProjFin(); mobTick(); }
+  if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); updateUndo(); guideTick(); scTick(); medalTick(); checkProjFin(); mobTick(); }
   requestAnimationFrame(frame);
 }
 

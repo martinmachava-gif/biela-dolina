@@ -5,6 +5,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 ## Čo v hre je
 
 - **Štyri hory:** vyvážená Biela dolina, nízke Široké lúky s málom snehu, strmý Skalný kotol a Dve sedlá s údolím medzi hrebeňmi. Každá má vlastný tvar, podnebie, ceny stavby a hostí; pred hrou vidno obrázok a podiel svahov.
+- **Medaily:** každá hora má tri vlastné úlohy za bronz, striebro a zlato. Získané medaily ostávajú aj po začatí novej hry.
 - **Stavba strediska:** zjazdovky kreslené po svahu, vleky, sedačky a kabínky, bufety, koliby, požičovňa, lyžiarska škola, hotel a parkoviská.
 - **Ekonomika:** cena skipasu, ceny jedla a služieb, údržba lanoviek, úver, sezónne výkyvy návštevnosti.
 - **Modernizácia lanoviek:** kotvy na vleku, prestavba sedačky na odpojiteľnú s krytmi a vyhrievaním, hustejšie kabíny či priamy pohon.
@@ -59,6 +60,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/stats.js` | ročný prehľad: údaje po sezónach a grafy |
 | `js/rival.js` | konkurenčné stredisko a podiel na trhu |
 | `js/scenario.js` | scenáre, úlohy a výsledky |
+| `js/medaily.js` | tri úlohy pre každú horu a získané medaily |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |
 | `js/mobile.js` | rozloženie pre telefón: vysúvacie karty a stavanie prstom |
 | `js/guide.js` | návod pre nových hráčov |

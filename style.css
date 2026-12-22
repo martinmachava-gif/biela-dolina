@@ -188,6 +188,16 @@ h1, h2, h3, p { margin: 0; }
 .stars i { font-style: normal; color: var(--line); }
 .stars i.on { color: var(--sign); }
 .bigstars { font-size: 44px; line-height: 1; }
+/* Medaila je krúžok; nezískaná má len obrys, takže sa nespolieha iba na farbu. */
+.medal { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 2px dashed var(--mute); opacity: 0.6; }
+.medal.on { border: 2px solid rgba(255, 255, 255, 0.55); opacity: 1; }
+.medal.m0.on { background: #b8703a; }
+.medal.m1.on { background: #aeb9c6; }
+.medal.m2.on { background: #f2b91d; }
+.medals { display: inline-flex; gap: 4px; align-self: center; }
+.bigmedals .medals { gap: 12px; }
+.bigmedals .medal { width: 44px; height: 44px; border-width: 4px; }
+.goal .medal { margin-top: 2px; }
 .share { height: 10px; margin: 4px 0 8px; border-radius: 2px; background: var(--bad); overflow: hidden; }
 .share i { display: block; height: 100%; background: var(--sign); border-right: 2px solid var(--ink-2); }
 .cmp { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 6px; padding: 2px 0; font-variant-numeric: tabular-nums; }
@@ -608,7 +618,8 @@ button.up:hover, button.up:focus-visible, button.up[aria-expanded="true"] { bord
 .choice.mt { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; cursor: pointer; }
 .choice.mt canvas { display: block; width: 100%; height: auto; }
 .mtx { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; flex: 1; }
-.mth { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.mth { display: flex; align-items: baseline; gap: 12px; }
+.mth .cost { margin-left: auto; }
 .mtx .bar { display: flex; gap: 2px; height: 8px; margin-top: auto; }
 .mtx .bar i { display: block; border-radius: 1px; }
 .mtx .bar i:last-child { box-shadow: inset 0 0 0 1px var(--mute); }

@@ -551,6 +551,7 @@ function endDay() {
   for (const l of S.lifts) l.prev = { rides: l._rides || 0, wait: l._rides ? l._wsum / l._rides : 0, wmax: l._wmax || 0, qmax: l._qmax || 0, down: Math.round(l._down || 0), balk: l._balk || 0 };
   S.yesterday = t;
   checkGoals();
+  medalEvening();
   scEvening();                                     // ešte s dnešnou reklamou, aby platil podiel, ktorý hráč celý deň videl
   if (S.marketing > 0) S.marketing--;
   if (S.su) { S.su.d++; S.su.ask = 0; S.off = (S.off || 0) + 1; } else S.day++;
@@ -748,6 +749,7 @@ function atNodeNear(s) {
 
 function atTop(s, l) {
   if (l.peak) { peakTop(s); return; }
+  medalTop(s, l);
   mood(s, 'lift', liftComfort(l));
   if (s.k) { summerTop(s, l); if (tryFun(s, l.x2 + 0.5, l.y2 + 0.5, 'top', l.id)) return; }
   if (tryPeak(s, l)) return;
@@ -1280,6 +1282,7 @@ function adopt(d) {
   if (S.maint == null) S.maint = 1;
   if (!S.ev) S.ev = Object.assign(blankEvents(), { next: evDay() + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
+  if (!S.md) S.md = blankMedals();               // hra uložená pred medailami
   if (!S.pj) S.pj = blankProj();                 // hra uložená pred veľkými projektmi
   if (!S.years) S.years = statFromHist();        // hra uložená pred ročným prehľadom
   if (S.vil == null) { S.vil = vilCatch(); S.vilNext = 0; }

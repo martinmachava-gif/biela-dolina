@@ -347,7 +347,7 @@ function blankState(sd, m) {
     v: 1, seed: sd, mt: m, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
     snow: MOUNTAINS[m].start, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
     marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
-    weather: genWeather(0, null, climate(m)), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj()
+    weather: genWeather(0, null, climate(m)), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0, years: [], pj: blankProj(), md: blankMedals()
   };
 }
 

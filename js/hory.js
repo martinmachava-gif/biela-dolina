@@ -50,9 +50,10 @@ function showMountains() {
     paintMountain(pics[id]);
   }
   genWorld(S.seed, S.mt);
+  const medals = medalRecords();
   const card = id => {
     const M = MOUNTAINS[id], m = mtPick[id];
-    return `<button type="button" class="choice mt" data-m="mt:${id}"><span class="pic" data-pic="${id}"></span><span class="mtx"><span class="mth"><b>${M.n}</b><span class="cost free">${HARD[M.hard]}</span></span>
+    return `<button type="button" class="choice mt" data-m="mt:${id}"><span class="pic" data-pic="${id}"></span><span class="mtx"><span class="mth"><b>${M.n}</b>${medalRow(medals[id])}<span class="cost free">${HARD[M.hard]}</span></span>
       <span class="d">${M.d}</span>
       <span class="bar" aria-hidden="true"><i style="width:${m.by[0]}%;background:var(--blue)"></i><i style="width:${m.by[1]}%;background:var(--red)"></i><i style="width:${m.by[2]}%;background:var(--black)"></i></span>
       <span class="d mix">Modré ${m.by[0]} %, červené ${m.by[1]} %, čierne ${m.by[2]} %. Dedina ${nf(M.base)} m, vrchol ${nf(m.top)} m n. m.</span></span></button>`;
