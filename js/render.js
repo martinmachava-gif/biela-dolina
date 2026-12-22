@@ -134,6 +134,10 @@ function terrColor(ev, L, k, n, sd, rock) {
   let r, gg, b;
   if (k === 1) { r = 60 + 22 * n; gg = 86 + 22 * n; b = 66 + 12 * n; }
   else { r = 132 + 26 * n; gg = 142 + 16 * n; b = 92 + 14 * n; }
+  if (S.su) {                                                      // leto: sýta tráva, k hrebeňu redšia a žltšia
+    if (k === 1) { r = 46 + 24 * n; gg = 84 + 28 * n; b = 44 + 14 * n; }
+    else { r = lerp(92, 134, ev) + 34 * n; gg = lerp(142, 146, ev) + 26 * n; b = lerp(58, 78, ev) + 16 * n; }
+  }
   if (rock > 0) { const v = 0.86 + 0.34 * n; r = lerp(r, 128 * v, rock); gg = lerp(gg, 131 * v, rock); b = lerp(b, 145 * v, rock); }
   const lit = 0.8 + 0.3 * L;
   r *= lit; gg *= lit; b *= lit;
@@ -177,8 +181,8 @@ function win(c, x, y, w, h) {
 }
 function chimney(c, x, y, s) {
   c.fillStyle = '#5c4b45'; c.fillRect(x - s * 0.045, y - s * 0.15, s * 0.09, s * 0.17);
-  c.fillStyle = '#fff'; c.fillRect(x - s * 0.06, y - s * 0.18, s * 0.12, s * 0.045);
-  if (REG) chimneys.push([x, y - s * 0.2]);
+  if (!S.su) { c.fillStyle = '#fff'; c.fillRect(x - s * 0.06, y - s * 0.18, s * 0.12, s * 0.045); }
+  if (REG && !S.su) chimneys.push([x, y - s * 0.2]);
 }
 /* Tieň hranatej stavby: padá vpravo dole. zh je výška v pixeloch. */
 function boxShadow(c, x0, x1, by, zh) {
@@ -201,6 +205,7 @@ function drawHouse(c, cx, by, w, h, wall, roof, s) {
   c.beginPath();
   c.moveTo(cx - w / 2 - e, by - h); c.lineTo(ax, ay); c.lineTo(cx + w / 2 + e, by - h);
   c.closePath(); c.fill();
+  if (S.su) return;
   /* sneh na streche */
   c.fillStyle = '#fff';
   c.beginPath();
@@ -251,7 +256,7 @@ function drawBuilding(c, type, cx, by, s) {
       break;
     case 'parkovisko': {
       const x0 = cx - s * 0.44, y0 = by - s * 0.8;
-      c.fillStyle = '#eef3f9'; c.fillRect(x0 - s * 0.03, y0 - s * 0.03, s * 0.94, s * 0.84);      // snehový val
+      c.fillStyle = S.su ? '#7fa354' : '#eef3f9'; c.fillRect(x0 - s * 0.03, y0 - s * 0.03, s * 0.94, s * 0.84);      // snehový val
       c.fillStyle = '#525d6e'; c.fillRect(x0, y0, s * 0.88, s * 0.78);
       c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = Math.max(1, s * 0.025);
       c.beginPath();
@@ -329,6 +334,37 @@ function drawBuilding(c, type, cx, by, s) {
       c.fillStyle = '#20252d'; c.fillRect(cx - s * 0.3, by - s * 0.12, s * 0.52, s * 0.1);
       c.fillStyle = '#b9c2cf'; c.fillRect(cx - s * 0.36, by - s * 0.07, s * 0.08, s * 0.05);        // radlica
       break;
+    case 'bikepark': {
+      drawHouse(c, cx - s * 0.12, by - s * 0.1, s * 0.56, s * 0.28, '#f3efe6', '#2b3a4a', s);
+      c.fillStyle = '#ff7a1a'; c.fillRect(cx - s * 0.36, by - s * 0.36, s * 0.48, s * 0.07);
+      c.fillStyle = '#8a5a33';                                       // skokanský mostík
+      c.beginPath(); c.moveTo(cx + s * 0.1, by); c.quadraticCurveTo(cx + s * 0.36, by, cx + s * 0.44, by - s * 0.3); c.lineTo(cx + s * 0.44, by); c.closePath(); c.fill();
+      c.strokeStyle = '#1d2530'; c.lineWidth = Math.max(1, s * 0.04);
+      c.beginPath(); for (const q of [-0.3, -0.06]) { c.moveTo(cx + (q + 0.08) * s, by - s * 0.08); c.arc(cx + q * s, by - s * 0.08, s * 0.08, 0, 6.3); } c.stroke();
+      c.strokeStyle = '#d93a2b';
+      c.beginPath(); c.moveTo(cx - s * 0.3, by - s * 0.08); c.lineTo(cx - s * 0.22, by - s * 0.2); c.lineTo(cx - s * 0.1, by - s * 0.2); c.lineTo(cx - s * 0.06, by - s * 0.08); c.moveTo(cx - s * 0.22, by - s * 0.2); c.lineTo(cx - s * 0.17, by - s * 0.08); c.lineTo(cx - s * 0.1, by - s * 0.2); c.stroke();
+      break;
+    }
+    case 'vyhliadka': {
+      boxShadow(c, cx - s * 0.2, cx + s * 0.2, by, s * 0.8);
+      c.strokeStyle = '#7a5332'; c.lineWidth = Math.max(1, s * 0.055);
+      c.beginPath();
+      for (const q of [-1, 1]) { c.moveTo(cx + q * s * 0.27, by); c.lineTo(cx + q * s * 0.17, by - s * 0.98); }
+      c.moveTo(cx - s * 0.26, by - s * 0.08); c.lineTo(cx + s * 0.22, by - s * 0.42); c.lineTo(cx - s * 0.2, by - s * 0.7); c.stroke();
+      c.fillStyle = '#a87443'; c.fillRect(cx - s * 0.3, by - s * 0.76, s * 0.6, s * 0.06);
+      c.fillStyle = '#8a5a33'; c.fillRect(cx - s * 0.3, by - s * 0.88, s * 0.6, s * 0.035);
+      c.fillStyle = S.su ? '#4b3024' : '#eef3f9';
+      c.beginPath(); c.moveTo(cx - s * 0.32, by - s * 0.98); c.lineTo(cx, by - s * 1.2); c.lineTo(cx + s * 0.32, by - s * 0.98); c.closePath(); c.fill();
+      break;
+    }
+    case 'lanpark':
+      boxShadow(c, cx - s * 0.4, cx + s * 0.4, by, s * 0.35);
+      c.fillStyle = '#7a5332'; for (const q of [-0.4, -0.03, 0.34]) c.fillRect(cx + q * s, by - s * 0.86, s * 0.07, s * 0.86);
+      c.fillStyle = '#c98b4b'; for (const [q, y] of [[-0.365, 0.4], [0.005, 0.56], [0.375, 0.4]]) c.fillRect(cx + (q - 0.1) * s, by - y * s, s * 0.2, s * 0.05);
+      c.strokeStyle = '#e39a12'; c.lineWidth = Math.max(1, s * 0.035);
+      c.beginPath(); c.moveTo(cx - s * 0.36, by - s * 0.4); c.quadraticCurveTo(cx - s * 0.18, by - s * 0.34, cx, by - s * 0.55); c.quadraticCurveTo(cx + s * 0.2, by - s * 0.32, cx + s * 0.37, by - s * 0.4); c.stroke();
+      c.strokeStyle = '#d93a2b'; c.beginPath(); c.moveTo(cx - s * 0.36, by - s * 0.62); c.lineTo(cx, by - s * 0.78); c.lineTo(cx + s * 0.37, by - s * 0.62); c.stroke();
+      break;
     case 'skola':
       drawHouse(c, cx - s * 0.06, by, s * 0.66, s * 0.32, '#f4efe4', '#2f8f5b', s);
       win(c, cx - s * 0.32, by - s * 0.25, s * 0.16, s * 0.14);
@@ -383,14 +419,15 @@ for (let x = 1.6; x < W; x += 3.4) LAMPS.push(x);
 function drawVillage(c) {
   const s = SC;
   /* cesta údolím so snehovými valmi */
-  c.fillStyle = '#eef3f9'; c.fillRect(0, 29.19 * s, W * s, 0.46 * s);
+  const bank = S.su ? '#86a95a' : '#eef3f9';
+  c.fillStyle = bank; c.fillRect(0, 29.19 * s, W * s, 0.46 * s);
   c.fillStyle = '#5f6978'; c.fillRect(0, 29.25 * s, W * s, 0.34 * s);
   c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = Math.max(1, s * 0.035);
   c.setLineDash([s * 0.4, s * 0.4]);
   c.beginPath(); c.moveTo(0, 29.42 * s); c.lineTo(W * s, 29.42 * s); c.stroke();
   c.setLineDash([]);
   /* záchytné parkovisko pri ceste */
-  c.fillStyle = '#eef3f9'; c.fillRect(25.05 * s, 28.9 * s, 7 * s, 0.36 * s);
+  c.fillStyle = bank; c.fillRect(25.05 * s, 28.9 * s, 7 * s, 0.36 * s);
   c.fillStyle = '#525d6e'; c.fillRect(25.1 * s, 28.94 * s, 6.9 * s, 0.31 * s);
   for (let q = 0; q < 18; q++) carSlots.push([(25.22 + q * 0.375) * s, 28.97 * s, 0.15 * s, 0.25 * s]);
   /* námestie */
@@ -412,7 +449,7 @@ function drawVillage(c) {
   win(c, kx + 0.19 * s, ky - 0.8 * s, 0.08 * s, 0.16 * s);
   c.fillStyle = '#7b3329';
   c.beginPath(); c.moveTo(kx + 0.08 * s, ky - 0.95 * s); c.lineTo(kx + 0.23 * s, ky - 1.3 * s); c.lineTo(kx + 0.38 * s, ky - 0.95 * s); c.closePath(); c.fill();
-  c.fillStyle = '#fff';
+  c.fillStyle = S.su ? '#7b3329' : '#fff';
   c.beginPath(); c.moveTo(kx + 0.23 * s, ky - 1.32 * s); c.lineTo(kx + 0.13 * s, ky - 1.08 * s); c.lineTo(kx + 0.23 * s, ky - 1.14 * s); c.closePath(); c.fill();
   /* lampy pri ceste */
   c.strokeStyle = '#2a3442'; c.lineWidth = Math.max(1, s * 0.035);
@@ -433,7 +470,7 @@ function drawStation(c, px, py, s, l) {
   c.fillStyle = 'rgba(30,24,40,.14)'; c.fillRect(px + w * 0.26, by - h, w * 0.24, h);
   c.fillStyle = '#2b3442'; c.fillRect(px - w * 0.26, by - h * 0.72, w * 0.52, h * 0.72);          // vjazd
   c.fillStyle = T.color; c.fillRect(px - w / 2 - s * 0.05, by - h - s * 0.12, w + s * 0.1, s * 0.14);
-  c.fillStyle = '#fff'; c.fillRect(px - w / 2 - s * 0.05, by - h - s * 0.17, w + s * 0.1, s * 0.06);
+  if (!S.su) c.fillStyle = '#fff'; c.fillRect(px - w / 2 - s * 0.05, by - h - s * 0.17, w + s * 0.1, s * 0.06);
   if (l.open) glows.push([px, by - h * 0.4, s * 0.8]);
 }
 
@@ -469,7 +506,7 @@ function drawLiftStatic(c, l) {
   c.lineCap = 'butt';
   /* výkričník: červený hore = od stanice nevedie zjazdovka, oranžový dole = porucha */
   const marks = [];
-  if (!l._usable && !(l.work && l.work.on)) marks.push([bx, by, '#d93a2b']);
+  if (!l._usable && !suIdle(l) && !(l.work && l.work.on)) marks.push([bx, by, '#d93a2b']);
   if (l._broken > 0) marks.push([ax, ay, '#ff8a1f']);
   for (const [mx, my, col] of marks) {
     c.fillStyle = '#fff';
@@ -517,7 +554,7 @@ function drawPistes(c) {
   for (let k = 0; k < 3; k++) {
     p.beginPath();
     for (let i = 0; i < N; i++) if (S.piste[i] && look(i) === k) tile(i % W, (i - i % W) / W);
-    p.fillStyle = ['#ffffff', '#e3e9f1', '#b9aa8d'][k]; p.fill();
+    p.fillStyle = S.su ? ['#a9d077', '#a7b98a', '#b9aa8d'][k] : ['#ffffff', '#e3e9f1', '#b9aa8d'][k]; p.fill();
   }
   if (evBlack) {                                     // lavínová uzávera: šikmé oranžové pásy
     p.save();
@@ -541,7 +578,7 @@ function drawPistes(c) {
       arcs[diff[idx(x - sx, y)]].push(kx, ky, sx, sy);
     }
   }
-  p.fillStyle = '#ffffff'; p.fill();
+  p.fillStyle = S.su ? '#a9d077' : '#ffffff'; p.fill();
   p.lineWidth = ew; p.lineCap = 'butt';
   for (let d = 0; d < 3; d++) {
     const a = arcs[d];
@@ -562,7 +599,7 @@ function drawPistes(c) {
   c.drawImage(pcv, 0, 0);
 
   /* stopa ratraku po spádnici; neupravené diely majú hrbole (v 3D ich kreslí shader snehu) */
-  if (MODE3D) return;
+  if (MODE3D || S.su) return;
   const gq = RS ? RS.groomQ : 1;
   c.lineCap = 'round'; c.lineWidth = Math.max(1, s * 0.028);
   const cord = new Path2D(), bump = new Path2D();
@@ -953,7 +990,7 @@ function draw(dtR) {
   const shP = new Path2D(), skiP = new Path2D();
   for (const k of skiers) {
     k._dr = 0;
-    if (k.st === 'eat' || k.st === 'gone') continue;
+    if (k.st === 'eat' || k.st === 'fun' || k.st === 'gone') continue;
     let px = k.x * s, py = k.y * s;
     if (k.st === 'ride' && k.lift) {
       if (k.lift.type === 'kabinka') continue;                       // sedia v kabínke
@@ -961,7 +998,7 @@ function draw(dtR) {
       px += -(L.y2 - L.y1) / ln * 0.11 * s; py += (L.x2 - L.x1) / ln * 0.11 * s - LIFT_H[L.type] * s + (L.type === 'sedacka' ? s * 0.1 : 0);
     } else {
       shP.moveTo(px + r * 1.5, py + r * 0.7); shP.arc(px + r * 0.5, py + r * 0.7, r, 0, 6.3);
-      if (k.st === 'ski') {
+      if (k.st === 'ski' && (!k.k || k.k === 'bic')) {
         const dx = k.x - (k._lx == null ? k.x : k._lx), dy = k.y - (k._ly == null ? k.y : k._ly), m = Math.hypot(dx, dy);
         if (m > 1e-4 && m < 1) { k._hx = dx / m; k._hy = dy / m; }
         const hx = k._hx || 0, hy = k._hy == null ? 1 : k._hy, q = r * 1.6;

@@ -71,6 +71,7 @@ if (MODE3D) (() => {
 
   function Mdl() { this.p = []; this.n = []; this.c = []; }
   Mdl.prototype.add = function (g, color, m) {
+    if (R3.su && color === SNOW) return this;          // letné modely nemajú sneh na strechách
     const pa = g.attributes.position, na = g.attributes.normal, col = new T.Color(color), nm = new T.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < pa.count; i++) {
       _v.fromBufferAttribute(pa, i).applyMatrix4(m); this.p.push(_v.x, _v.y, _v.z);
@@ -130,6 +131,7 @@ if (MODE3D) (() => {
   }
   /* cencúle pod odkvapom pozdĺž z */
   function icicles(m, x, y, z, d, k) {
+    if (R3.su) return;
     const n = Math.max(3, Math.round(d / 0.075));
     for (let q = 0; q < n; q++) {
       const h = (0.025 + 0.05 * hash2(q, k, 17)), zz = z - d / 2 + (q + 0.5) * d / n + (hash2(q, k, 19) - 0.5) * 0.03;
@@ -149,6 +151,16 @@ if (MODE3D) (() => {
   }
 
   const models = {};
+  /* Horský bicykel pozerá k +z, (x, y, z) je zem medzi kolesami. */
+  const TOR = new T.TorusGeometry(1, 0.13, 5, 14).toNonIndexed();
+  function bike(m, col, x, y, z) {
+    const t = (c, r, ay, az, by, bz) => m.tube(c, r, x, y + ay, z + az, x, y + by, z + bz);
+    for (const sz of [-1, 1]) { m.add(TOR, '#1a1e26', mat(x, y + 0.045, z + sz * 0.077, 0.04, 0.04, 0.04, 0, Math.PI / 2, 0)); m.cyl('#8a93a0', 0.008, 0.02, x, y + 0.045, z + sz * 0.077, 0, Math.PI / 2); }
+    t(col, 0.0065, 0.05, -0.01, 0.105, 0.05); t(col, 0.006, 0.105, 0.045, 0.1, -0.028); t(col, 0.0055, 0.05, -0.01, 0.118, -0.036); t(col, 0.0045, 0.045, -0.077, 0.052, -0.01); t(col, 0.0045, 0.045, -0.077, 0.1, -0.03);
+    t('#39424f', 0.006, 0.045, 0.077, 0.128, 0.048);
+    m.box('#1a1e26', 0.02, 0.008, 0.045, x, y + 0.122, z - 0.038); m.box('#1a1e26', 0.112, 0.008, 0.008, x, y + 0.133, z + 0.046);
+    m.box('#39424f', 0.06, 0.006, 0.014, x, y + 0.045, z - 0.008);
+  }
   /* Model budovy: { body, win, smoke: [[x, y, z]], spray } v miestnych súradniciach, stred dlaždice na zemi. */
   function buildingModel(type) {
     if (models[type]) return models[type];
@@ -231,6 +243,47 @@ if (MODE3D) (() => {
         m.box('#39424f', 0.58, 0.36, 0.012, 0, 0.18, 0.316);
         wm.box(0, 0.46, 0.06, 0.012, 0, 0.3, 0.324);
         break;
+      case 'bikepark': {
+        house(m, null, 0.46, 0.26, 0.36, '#f3efe6', '#2b3a4a', -0.16, -0.2);
+        wm.box(0, 0.26, 0.12, 0.012, -0.16, 0.14, -0.016);                     // výdajné okno požičovne
+        m.box('#ff7a1a', 0.42, 0.05, 0.02, -0.16, 0.24, -0.012);
+        m.box('#59636f', 0.4, 0.014, 0.014, -0.18, 0.1, 0.12);                 // stojan s bicyklami
+        ['#d93a2b', '#2b7de0', '#ffc41a', '#2f8f5b'].forEach((col, q) => bike(m, col, -0.34 + q * 0.11, 0, 0.18));
+        for (let q = 0; q < 7; q++) { const f = q / 6; m.box('#a87443', 0.2, 0.014, 0.075, 0.3, 0.015 + 0.24 * f * f, 0.32 - f * 0.42, 0, 0.9 * f); }      // skokanský mostík
+        for (const sx of [0.21, 0.39]) { m.box('#7a5332', 0.02, 0.25, 0.02, sx, 0.12, -0.1); m.box('#7a5332', 0.02, 0.1, 0.02, sx, 0.05, 0.08); }
+        m.cyl('#2a3442', 0.01, 0.62, 0.41, 0.31, -0.36); m.box('#ff7a1a', 0.012, 0.3, 0.1, 0.41, 0.46, -0.305);
+        break;
+      }
+      case 'vyhliadka': {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.tube('#7a5332', 0.022, sx * 0.3, -0.25, sz * 0.3, sx * 0.21, 1.2, sz * 0.21);
+        for (const [y, r] of [[0.34, 0.285], [0.66, 0.262]]) { m.box('#8a5a33', r * 2, 0.02, r * 2, 0, y, 0); for (const q of [-1, 1]) { m.box('#a87443', r * 2, 0.012, 0.012, 0, y + 0.1, q * r); m.box('#a87443', 0.012, 0.012, r * 2, q * r, y + 0.1, 0); } }
+        for (const [y0, y1, d] of [[-0.05, 0.34, 1], [0.34, 0.66, -1], [0.66, 0.96, 1]]) for (const q of [0, 1]) m.tube('#c98b4b', 0.011, (y0 < 0 ? -0.36 : -0.2) * d, y0 < 0 ? -0.2 : y0, 0.12 + q * 0.09, 0.2 * d, y1, 0.12 + q * 0.09);      // schody
+        for (const [y0, y1, d] of [[-0.05, 0.34, 1], [0.34, 0.66, -1], [0.66, 0.96, 1]]) for (let q = 1; q < 8; q++) m.box('#c98b4b', 0.04, 0.01, 0.1, lerp((y0 < 0 ? -0.36 : -0.2) * d, 0.2 * d, q / 8), lerp(y0 < 0 ? -0.2 : y0, y1, q / 8), 0.165);
+        m.box('#a87443', 0.8, 0.03, 0.8, 0, 0.95, 0);                          // horná plošina presahuje vežu
+        for (const q of [-1, 1]) for (const y of [0.06, 0.12]) { m.box('#c98b4b', 0.8, 0.013, 0.013, 0, 0.965 + y, q * 0.39); m.box('#c98b4b', 0.013, 0.013, 0.8, q * 0.39, 0.965 + y, 0); }
+        for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) m.box('#8a5a33', 0.018, 0.13, 0.018, px * 0.39, 1.025, pz * 0.39);
+        m.pyr('#4b3024', 0.42, 0.2, 0, 1.2, 0); m.pyr(SNOW, 0.36, 0.17, 0, 1.235, 0);
+        m.tube('#2a3442', 0.02, 0.27, 1.1, -0.3, 0.27, 1.13, -0.38); m.box('#2a3442', 0.014, 0.14, 0.014, 0.27, 1.03, -0.33);      // ďalekohľad
+        break;
+      }
+      case 'lanpark': {
+        const PO = [[-0.36, -0.34, 0.42], [0.02, -0.36, 0.56], [0.36, -0.2, 0.46], [0.3, 0.3, 0.36], [-0.3, 0.26, 0.3]];
+        PO.forEach(([x, z, h], i) => {
+          const [x1, z1, h1] = PO[(i + 1) % PO.length], n = 6, col = ['#e39a12', '#d93a2b', '#2b7de0', '#2f8f5b', '#e39a12'][i];
+          m.tube('#7a5332', 0.024, x, -0.2, z, x, 0.92, z); m.cyl('#c98b4b', 0.085, 0.02, x, h, z);
+          m.tube('#2a3442', 0.005, x, h + 0.26, z, x1, h1 + 0.26, z1);                      // istiace lano
+          if (i === 4) { m.tube('#2a3442', 0.007, x, h + 0.05, z, x1, h1 + 0.02, z1); return; }
+          for (let q = 1; q < n; q++) {                                                    // kladiny, sieť a lávka
+            const f = q / n, bx = lerp(x, x1, f), bz = lerp(z, z1, f), by = lerp(h, h1, f) - 0.05 * Math.sin(Math.PI * f);
+            m.box(i % 2 ? '#c98b4b' : col, 0.05, 0.014, 0.05, bx, by, bz, Math.atan2(x1 - x, z1 - z));
+            m.tube('#59636f', 0.003, bx, by, bz, bx, lerp(h, h1, f) + 0.26, bz);
+          }
+        });
+        m.tube('#59636f', 0.005, 0.36, 0.72, -0.2, -0.1, 0.12, 0.4);                        // kladka dolu
+        m.box('#8a5a33', 0.2, 0.16, 0.14, -0.02, 0.08, 0.02); m.prism('#2f8f5b', 0.25, 0.08, 0.19, -0.02, 0.16, 0.02); m.prism(SNOW, 0.22, 0.075, 0.18, -0.02, 0.17, 0.02);      // búdka s úväzmi
+        wm.box(0, 0.09, 0.06, 0.012, -0.02, 0.1, 0.093);
+        break;
+      }
       case 'skola':
         house(m, wm, 0.66, 0.32, 0.5, '#f4efe4', '#2f8f5b', -0.06, 0);
         m.box('#5a3a2a', 0.13, 0.22, 0.012, -0.06, 0.11, 0.256);
@@ -349,9 +402,9 @@ if (MODE3D) (() => {
 
   /* Strom z poschodí vetiev: okraj je zubatý a tmavý, sneh leží navrchu a k okraju sa stráca.
      Druhy: 0 štíhly smrek, 1 košatá jedľa, 2 opadaný smrekovec. */
-  function treeGeo(kind, snowy) {
+  function treeGeo(kind, snowy, su) {
     const P = [], Nn = [], C = [], SD = 8, mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-    const snow = [0.93, 0.955, 0.99], dark = [[0.075, 0.2, 0.15], [0.085, 0.235, 0.16], [0.36, 0.28, 0.21]][kind], light = [[0.15, 0.34, 0.25], [0.17, 0.39, 0.25], [0.5, 0.4, 0.3]][kind];
+    const snow = [0.93, 0.955, 0.99], dark = (su ? [[0.07, 0.2, 0.11], [0.085, 0.235, 0.115], [0.2, 0.36, 0.13]] : [[0.075, 0.2, 0.15], [0.085, 0.235, 0.16], [0.36, 0.28, 0.21]])[kind], light = (su ? [[0.17, 0.38, 0.19], [0.2, 0.44, 0.19], [0.42, 0.6, 0.24]] : [[0.15, 0.34, 0.25], [0.17, 0.39, 0.25], [0.5, 0.4, 0.3]])[kind];
     const put = (v, n, c) => { P.push(v[0], v[1], v[2]); Nn.push(n[0], n[1], n[2]); C.push(c[0], c[1], c[2]); };
     const tier = (y0, y1, r, q) => {
       const ring = (f, y, jag, sn) => Array.from({ length: SD }, (_, i) => {
@@ -372,9 +425,9 @@ if (MODE3D) (() => {
       for (const v of [A, B, D, D, B, E]) put(v, n, tc);
     }
     const T3 = kind === 0 ? [[0.12, 0.52, 0.27], [0.33, 0.72, 0.225], [0.55, 0.92, 0.165], [0.77, 1.12, 0.1]]
-      : kind === 1 ? [[0.1, 0.55, 0.37], [0.35, 0.8, 0.285], [0.62, 1.02, 0.18]] : [];
+      : kind === 1 ? [[0.1, 0.55, 0.37], [0.35, 0.8, 0.285], [0.62, 1.02, 0.18]] : su ? [[0.2, 0.5, 0.25], [0.38, 0.7, 0.215], [0.58, 0.9, 0.165], [0.78, 1.1, 0.1]] : [];
     /* smrekovec v zime nemá ihličie: len kmeň a tenké vetvy v závitnici */
-    if (kind === 2) for (let q = 0; q < 17; q++) {
+    if (kind === 2 && !su) for (let q = 0; q < 17; q++) {
       const y = 0.28 + q * 0.045, an = q * 2.4, L = 0.27 * (1.12 - y), sx = Math.sin(an), cz = Math.cos(an), e = 0.016, tip = [sx * L, y - 0.03 + L * 0.12, cz * L], c0 = mixc(dark, snow, snowy ? 0.12 : 0), c1 = mixc(light, snow, snowy ? 0.5 : 0);
       const A = [cz * e, y, -sx * e], B = [-cz * e, y, sx * e], D = [0, y + e * 1.8, 0];
       for (const [a, b, n] of [[A, D, [cz, 0.7, -sx]], [D, B, [-cz, 0.7, sx]], [B, A, [0, -1, 0]]]) { put(a, n, c0); put(b, n, c0); put(tip, n, c1); }
@@ -385,7 +438,7 @@ if (MODE3D) (() => {
     return g;
   }
   /* Skala: zaoblený balvan s hranami, sneh leží na plochách obrátených hore. */
-  function rockGeo(snowy) {
+  function rockGeo(snowy, dim) {
     const src = new T.IcosahedronGeometry(1, 1), g = src.index ? src.toNonIndexed() : src, pa = g.attributes.position, col = [];
     for (let i = 0; i < pa.count; i++) {
       const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = 0.78 + 0.44 * hash2(Math.round(x * 40), Math.round(y * 40) + Math.round(z * 40) * 7, 5);
@@ -393,7 +446,7 @@ if (MODE3D) (() => {
     }
     g.computeVertexNormals();
     for (let i = 0; i < pa.count; i += 3) {
-      const ny = g.attributes.normal.getY(i), sn = snowy ? clamp((ny - 0.42) * 4, 0, 1) : 0, v = 0.4 + 0.1 * (ny + 1) + 0.1 * hash2(i, 3, 9);
+      const ny = g.attributes.normal.getY(i), sn = snowy ? clamp((ny - 0.42) * 4, 0, 1) : 0, v = 0.4 + 0.1 * (ny + 1) + 0.1 * hash2(i, 3, 9) - (dim || 0);
       for (let k = 0; k < 3; k++) col.push(lerp(v * 1.02, 0.94, sn), lerp(v, 0.96, sn), lerp(v * 1.03, 0.99, sn));
     }
     g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
@@ -424,6 +477,16 @@ if (MODE3D) (() => {
     g.box('#1d2530', 0.046, 0.016, 0.01, 0, 0.215, 0.0255);                     // rám okuliarov
     g.box('#ff9a1f', 0.038, 0.011, 0.008, 0, 0.215, 0.03);
     return { body: b.geo(), gear: g.geo(), helmet: h.geo(), pants: t.geo() };
+  }
+  /* Leto: turista má batoh, šiltovku a palice, cyklista rukavice a bicykel. Bunda, nohavice a prilba sú spoločné. */
+  function summerGeos() {
+    const h = new Mdl(), r = new Mdl(), b = new Mdl();
+    for (const m of [h, r]) { m.sph('#e8b999', 0.024, 0, 0.211, 0.008); for (const sx of [-1, 1]) { m.sph(m === h ? '#e8b999' : '#1d2530', 0.0095, sx * 0.058, 0.115, 0.052); m.box('#5a4030', 0.02, 0.022, 0.04, sx * 0.022, 0.012, 0.004); } }
+    h.box('#5b7a3a', 0.05, 0.075, 0.032, 0, 0.152, -0.042); h.box('#46602c', 0.036, 0.03, 0.014, 0, 0.138, -0.062); h.cyl('#d9773a', 0.011, 0.054, 0, 0.198, -0.042, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) h.box('#8a93a0', 0.0035, 0.118, 0.0035, sx * 0.064, 0.06, 0.06, 0, -0.12);
+    r.box('#1d2530', 0.044, 0.014, 0.01, 0, 0.215, 0.026);
+    bike(b, '#ffffff', 0, 0, 0);
+    return { hike: h.geo(), rider: r.geo(), bike: b.geo() };
   }
   function carGeo() {
     const m = new Mdl();
@@ -581,7 +644,7 @@ if (MODE3D) (() => {
   const snowU = {
     uGrain: { value: grainN }, uCord: { value: cordTex }, uRough: { value: roughTex }, uTrack: { value: trackRT.texture }, uWarm: { value: warmTex },
     uSun: { value: new T.Vector3(0, 1, 0) }, uSunK: { value: 1 }, uBlow: { value: new T.Vector2() }, uWarmK: { value: 0 }, uHeadK: { value: 0 },
-    uMap: { value: new T.Vector2(W, H) }, uTpx: { value: 1 / TKP }, uHead: { value: Array.from({ length: HLN }, () => new T.Vector4(-99, -99, 0, 1)) }
+    uSummer: { value: 0 }, uMap: { value: new T.Vector2(W, H) }, uTpx: { value: 1 / TKP }, uHead: { value: Array.from({ length: HLN }, () => new T.Vector4(-99, -99, 0, 1)) }
   };
   function snowShade(m, inner) {
     m.extensions = { derivatives: true };
@@ -592,7 +655,7 @@ if (MODE3D) (() => {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWp = position; vWn = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vWp; varying vec3 vWn;
-        uniform sampler2D uGrain; uniform vec3 uSun; uniform float uSunK; uniform vec2 uBlow;
+        uniform sampler2D uGrain; uniform vec3 uSun; uniform float uSunK; uniform float uSummer; uniform vec2 uBlow;
         uniform sampler2D uCord; uniform sampler2D uRough; uniform sampler2D uTrack; uniform sampler2D uWarm;
         uniform float uWarmK; uniform float uHeadK; uniform vec2 uMap; uniform float uTpx; uniform vec4 uHead[${HLN}];
         float sHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
@@ -604,7 +667,7 @@ if (MODE3D) (() => {
           vec2 slope = g1.xy * 0.34 + g2.yx * 0.3;
           float fine = 1.0, dark = 0.0;
           vec3 raw = diffuseColor.rgb / max(diffuse, vec3(0.01));
-          float snowy = smoothstep(0.42, 0.66, min(raw.r, raw.b));          // cesta, asfalt a hlina nemajú zrno snehu
+          float snowy = smoothstep(0.42, 0.66, min(raw.r, raw.b)) * (1.0 - uSummer);          // cesta, asfalt a hlina nemajú zrno snehu
           ${inner ? `
           vec2 uv = p / uMap;
           vec4 cw = texture2D(uCord, uv); vec4 rw = texture2D(uRough, uv);
@@ -615,13 +678,13 @@ if (MODE3D) (() => {
           slope *= mix(1.0, 0.45, piste);
           fine = mix(1.0, 0.55, groomed);
           /* manšester: ryhy po spádnici, pásy podľa šírky stroja */
-          float fr = 150.0, cf = (1.0 - smoothstep(0.008, 0.021, px)) * (1.0 - 0.85 * t0);
+          float fr = 150.0, cf = (1.0 - smoothstep(0.008, 0.021, px)) * (1.0 - 0.85 * t0) * (1.0 - uSummer);
           vec2 d1 = vec2(1.0, 0.0), d2 = vec2(0.7071, -0.7071), d3 = vec2(0.0, 1.0), d4 = vec2(0.7071, 0.7071);
           slope += (d1 * cos(p.x * fr) * cw.x + d2 * cos(dot(p, d2) * fr) * cw.y + d3 * cos(p.y * fr) * cw.z + d4 * cos(dot(p, d4) * fr) * cw.w) * 0.25 * cf;
           vec4 q = vec4(p.x, dot(p, d2), p.y, dot(p, d4)) * 2.0;
           vec4 band = smoothstep(vec4(0.44), vec4(0.5), abs(fract(q) - 0.5));
           vec4 tone = step(vec4(0.5), fract(q * 0.5));
-          dark += dot(band * 0.05 + tone * 0.022, cw) * (1.0 - smoothstep(0.03, 0.12, px)) * (1.0 - t0);
+          dark += dot(band * 0.05 * (1.0 - uSummer) + tone * (0.022 + 0.05 * uSummer), cw) * (1.0 - smoothstep(0.03, 0.12, px)) * (1.0 - t0);
           /* neupravený diel: hrbole */
           vec3 mg = texture2D(uGrain, p * 0.42 + 0.21).xyz - 0.5;
           slope += mg.xy * 1.5 * rw.r; dark += (0.5 - mg.z) * 0.05 * rw.r;
@@ -639,6 +702,15 @@ if (MODE3D) (() => {
             vec2 w = vec2(p.x * 0.05 - uBlow.x * 0.05, p.y * 0.22 - p.x * 0.05);
             float bl = texture2D(uGrain, w).z * 0.65 + texture2D(uGrain, w * vec2(2.3, 2.9) + 0.4).z * 0.35;
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(1.18), smoothstep(0.46, 0.66, bl) * min(uBlow.y, 0.8));
+          }
+          /* leto: tráva po trsoch a zblízka lúčne kvety mimo pokosených svahov */
+          if (uSummer > 0.0) {
+            float gr = smoothstep(0.02, 0.1, raw.g - raw.b), nz = 1.0 - smoothstep(0.01, 0.05, px);
+            diffuseColor.rgb *= 1.0 + gr * ((g2.z + g1.z) * 0.22 + g3.z * 0.5 * nz);
+            vec2 fc = floor(p * 42.0); float fh = sHash(fc);
+            float fl = step(0.985, fh) * step(length(fract(p * 42.0) - 0.5), 0.36) * smoothstep(0.02, 0.012, px) * smoothstep(0.1, 0.16, raw.g - raw.b) * smoothstep(-0.05, 0.12, g1.z)${inner ? ' * (1.0 - piste)' : ''} * step(0.46, raw.g);
+            float ft = fract(fh * 913.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * (ft < 0.4 ? vec3(1.0, 0.98, 0.92) : ft < 0.75 ? vec3(0.98, 0.82, 0.2) : vec3(0.62, 0.42, 0.82)), fl);
           }
           /* trblietanie kryštálikov */
           float sp = step(0.9955, sHash(floor(p * 130.0))) * (1.0 - smoothstep(0.004, 0.014, px));
@@ -771,7 +843,7 @@ if (MODE3D) (() => {
     scene.add(m);
     return m;
   }
-  const treeGeos = [false, true].map(sn => [0, 1, 2].map(k => treeGeo(k, sn))), rockGeos = [rockGeo(false), rockGeo(true)];
+  const treeGeos = [0, 1, 2].map(q => [0, 1, 2].map(k => treeGeo(k, q === 1, q === 2))), rockGeos = [rockGeo(false), rockGeo(true), rockGeo(false, 0.17)];
   const rocks = instanced(rockGeos[1], 1500, false);
   /* Stromy sú po kusoch mapy, aby sa kreslili a tienili len tie, ktoré sú v zábere. */
   const TCH = 11, treeChunks = new Map(), treeBound = new T.Sphere(new T.Vector3(0, 0.5, 0), 12);
@@ -826,7 +898,12 @@ if (MODE3D) (() => {
   const SK = skierGeos();
   const skBody = instanced(SK.body, 1400, true), skGear = instanced(SK.gear, 1400, false), skHelm = instanced(SK.helmet, 1400, true), skPant = instanced(SK.pants, 1400, true);
   const HELMETS = ['#20262f', '#f4f6f9', '#20262f', '#d8453a', '#2f6fd0', '#f4f6f9', '#3a4350', '#e9b522', '#8d4bc2'], PANTS = ['#2b3341', '#20252e', '#39465c', '#5a5f68', '#8a7a5e', '#2b3341', '#7d2f36', '#25507c'];
-  const cars = instanced(carGeo(), 600, true);
+  const SG = summerGeos();
+  const suHike = instanced(SG.hike, 1400, false), suRider = instanced(SG.rider, 1400, false), suBike = instanced(SG.bike, 1400, true);
+  const carGeos = [carGeo()];
+  R3.su = true; carGeos.push(carGeo()); R3.su = false;                          // v lete bez snehu na streche
+  const BIKES = ['#d93a2b', '#2b7de0', '#ffc41a', '#2f8f5b', '#f4f6f9', '#ff7a1a', '#7a4fd6'];
+  const cars = instanced(carGeos[0], 600, true);
   const cabins = { vlek: instanced(cabinGeo('vlek'), 500, false), sedacka: instanced(cabinGeo('sedacka'), 500, false), kabinka: instanced(cabinGeo('kabinka'), 500, false), kotva: instanced(cabinGeo('kotva'), 500, false) };
   const krytGeos = [cabinGeo('krytHore'), cabinGeo('krytDole')];
   const kryty = new T.InstancedMesh(krytGeos[0], new T.MeshLambertMaterial({ color: '#6fbfe6', transparent: true, opacity: 0.5, side: T.DoubleSide, depthWrite: false }), 500);
@@ -941,11 +1018,11 @@ if (MODE3D) (() => {
   }
   /* Ráno: ratrak zahladil upravené diely, čerstvý sneh zasypal aj zvyšok. */
   function newDayTracks() {
-    const key = seed + ':' + S.season + ':' + S.day;
+    const key = seed + ':' + evDay();
     if (key === R3.trackDay) return;
     const cont = R3.trackDay && R3.trackDay.split(':')[0] === String(seed);
     R3.trackDay = key;
-    if (!cont) { wipeAll(1); return; }
+    if (!cont || S.su) { wipeAll(1); return; }
     wipeAll(clamp(0.25 + (S.yesterday && S.weather.snowfall || 0) / 14, 0, 1));
     for (const i of R3.groomed || []) wipeTile(i % W, Math.floor(i / W), 1);
   }
@@ -996,7 +1073,7 @@ if (MODE3D) (() => {
     body.position.set(x, y, z); body.rotation.y = ry || 0;
     gStatic.add(body);
     if (model.win) { const wn = new T.Mesh(model.win, matWin); wn.position.copy(body.position); wn.rotation.y = ry || 0; gStatic.add(wn); }
-    for (const [sx, sy, sz] of model.smoke || []) R3.smoke.push([x + sx * cr + sz * sr, y + sy, z - sx * sr + sz * cr]);
+    if (!R3.su) for (const [sx, sy, sz] of model.smoke || []) R3.smoke.push([x + sx * cr + sz * sr, y + sy, z - sx * sr + sz * cr]);
     return y;
   }
 
@@ -1099,7 +1176,7 @@ if (MODE3D) (() => {
       if (l.open) R3.lamps.push([x, y + STATION[l.type].h * 0.6, z]);
     }
     const bang = (x, z, mt) => { const s = new T.Sprite(mt); s.position.set(x, hW(x, z) + STATION[l.type].h + 0.7, z); s.scale.set(0.045, 0.045, 1); s.renderOrder = 5; gLifts.add(s); };
-    if (!l._usable && !(l.work && l.work.on)) bang(x2, z2, bangRed);
+    if (!l._usable && !suIdle(l) && !(l.work && l.work.on)) bang(x2, z2, bangRed);
     if (l._broken > 0) bang(P.ax, P.az, bangOrange);
   }
 
@@ -1128,11 +1205,19 @@ if (MODE3D) (() => {
 
   window.build3D = function () {
     if (R3.seed !== seed) buildTerrain();
+    const su = !!S.su, look = su ? -1 : Math.round(S.snow);
+    if (R3.su !== su) {                                                          // iné ročné obdobie: modely sa poskladajú nanovo
+      R3.su = su;
+      for (const k in models) { for (const p of ['body', 'win', 'lamp', 'lampGeo']) if (models[k][p] && models[k][p].dispose) models[k][p].dispose(); delete models[k]; }
+      ghost.geometry = buildingModel('bufet').body; R3.overKey = '';
+      cars.geometry = carGeos[su ? 1 : 0]; snowU.uSummer.value = su ? 1 : 0;
+      gStaff.visible = true;
+    }
     groundTex.needsUpdate = true;
     paintMasks();
-    if (R3.snowDrawn !== Math.round(S.snow) || !R3.outerOK) { colorOuter(); R3.snowDrawn = Math.round(S.snow); R3.outerOK = true; }
-    const snowy = S.snow > 18 ? 1 : 0;
-    rocks.geometry = rockGeos[S.snow > 8 ? 1 : 0];
+    if (R3.snowDrawn !== look || !R3.outerOK) { colorOuter(); R3.snowDrawn = look; R3.outerOK = true; }
+    const snowy = su ? 2 : S.snow > 18 ? 1 : 0;
+    rocks.geometry = rockGeos[su ? 2 : S.snow > 8 ? 1 : 0];
     /* stromy a skaly */
     const grown = VGROW.slice(0, vilNow()), tl = [];
     for (let i = 0; i < R3.outerTrees.length; i += 4) {                          // pre nové domy sa kúsok lesa vyrúbe
@@ -1194,7 +1279,7 @@ if (MODE3D) (() => {
     place(churchModel(), CHURCH[0], CHURCH[1] - 0.55, 0);
     for (const g of grown) {
       const M = growModel(g), y = place(M, g.x, g.z, 0);
-      if (!M.lamp) continue;
+      if (!M.lamp || (su && g.k === 'strom')) continue;                          // vianočné svetlá v lete nesvietia
       const lm = new T.Mesh(M.lamp, matLamp);
       lm.position.set(g.x, y, g.z); gStatic.add(lm);
       R3.lamps.push([g.x, y + (g.k === 'strom' ? 0.6 : 0.3), g.z + 0.4]);
@@ -1448,6 +1533,7 @@ if (MODE3D) (() => {
     snowU.uSun.value.copy(SUN); snowU.uSunK.value = 0.3 + 0.7 * R3.shadowK;
     const br = (tint[0] + tint[1] + tint[2]) / 3;
     hemi.color.setRGB(tint[0] * 0.96, tint[1] * 0.98, tint[2]); hemi.groundColor.setRGB(tint[0] * 0.62, tint[1] * 0.69, tint[2] * 0.82);
+    if (S.su) hemi.groundColor.setRGB(tint[0] * 0.55, tint[1] * 0.64, tint[2] * 0.5);
     hemi.intensity = 0.9; sun.intensity = 0.5 * br * (w === 'sun' ? 1 : 0.55);
     sun.color.setRGB(1, 1 - 0.18 * (morn + set), 1 - 0.36 * (morn + set));
     duskNow = clamp(dusk * 1.7 - 0.25, 0, 1);
@@ -1563,6 +1649,8 @@ if (MODE3D) (() => {
       const P = l._p3;
       if (!P) continue;
       const Tp = liftT(l), sp = l.type === 'vlek' ? (liftHas(l, 'kotvy') ? 0.45 : 1.1) : liftHas(l, 'kabiny') ? 1.2 : 1.5, ck = liftHas(l, 'kotvy') ? 'kotva' : l.type, mesh = cabins[ck];
+      if (suIdle(l)) { if (l._sign) l._sign.visible = false; continue; }                // vlek má v lete zvesené závesy
+      if (l._sign) l._sign.visible = true;
       const ph = l.open && S.clock < liftCloseT() && (!nightNow || l._usable) ? ((S.clock - (l._stopped || 0)) * Tp.speed) % sp : 0;   // pri poruche lanovka stojí
       l._ph = ph;
       const px = -P.uz * SIDE, pz = P.ux * SIDE;
@@ -1598,11 +1686,25 @@ if (MODE3D) (() => {
     kryty.count = nk; kryty.instanceMatrix.needsUpdate = true;
   }
 
+  /* Miesto hosťa na atrakcii: na hornej plošine veže alebo na plošinách lanového centra. */
+  function funSpot(k) {
+    const b = k.arg, cx = b.x + 0.5, cz = b.y + 0.5, q = (k.nm || 0) % 97, f = ((animT * 0.02 + k.ph) % 6.28);
+    const scl = b.type === 'vyhliadka' ? 1 : 0.98;
+    if (b.type === 'vyhliadka') {                                                // pri zábradlí, tvárou von
+      const e = q % 4, u = ((q * 7) % 11) / 10 * 0.6 - 0.3, dx = e === 0 ? u : e === 1 ? 0.33 : e === 2 ? u : -0.33, dz = e === 0 ? 0.33 : e === 1 ? u : e === 2 ? -0.33 : u;
+      return [cx + dx, seatY(cx, cz) + 0.967, cz + dz, Math.atan2(e === 1 ? 1 : e === 3 ? -1 : 0, e === 0 ? 1 : e === 2 ? -1 : 0) + Math.sin(f * 4) * 0.4];
+    }
+    const PO = [[-0.36, -0.34, 0.42], [0.02, -0.36, 0.56], [0.36, -0.2, 0.46], [0.3, 0.3, 0.36], [-0.3, 0.26, 0.3]];
+    const t = (S.clock * 0.05 + q * 0.37) % 4, i = Math.floor(t), g = clamp((t - i) * 1.6 - 0.3, 0, 1), a = PO[i], c = PO[i + 1];
+    return [cx + lerp(a[0], c[0], g) * scl, seatY(cx, cz) + lerp(a[2], c[2], g) + 0.012 - 0.05 * Math.sin(Math.PI * g), cz + lerp(a[1], c[1], g) * scl, Math.atan2(c[0] - a[0], c[1] - a[1])];
+  }
+  const RIDE = new T.Matrix4().makeRotationX(0.32).setPosition(0, 0.05, -0.05), _m2 = new T.Matrix4();
   function updateSkiers() {
-    let n = 0;
+    let n = 0, nh = 0, nb = 0, nw = 0;
     for (const k of skiers) {
       k._on = false;
       if (k.st === 'eat' || k.st === 'gone' || n >= 1398) continue;
+      const bic = k.k === 'bic', foot = k.k && !bic;
       let x = k.x, z = k.y, y, yaw = k._yaw || 0, tilt = 0, roll = 0, turn = 0;
       if (k.st === 'ride' && k.lift && k.lift._p3) {
         const L = k.lift, P = L._p3;
@@ -1616,6 +1718,8 @@ if (MODE3D) (() => {
         x = P.ax + P.ux * d - P.uz * (SIDE + off); z = P.az + P.uz * d + P.ux * (SIDE + off);
         y = L.type === 'sedacka' ? P.yAt(d) - HANG.sedacka - 0.055 : hW(x, z);
         yaw = P.yaw;
+      } else if (k.st === 'fun') {
+        [x, y, z, yaw] = funSpot(k);
       } else {
         y = hW(x, z);
         const dx = k.x - (k._lx == null ? k.x : k._lx), dz = k.y - (k._ly == null ? k.y : k._ly), m = Math.hypot(dx, dz);
@@ -1626,19 +1730,22 @@ if (MODE3D) (() => {
           yaw += dy * 0.2;
         }
         if (m < 1) k._d = (k._d || 0) + m;
-        if (k.st === 'ski') {                                                    // oblúčiky: náklon, vytočenie a vybočenie do strany
+        if (k.st === 'ski' && bic) {                                              // cyklista kopíruje svah a do zákrut sa nakláňa
+          roll = Math.sin((k._d || 0) * 2.4 + k.ph * 40) * 0.2;
+          tilt = Math.atan2(hW(x - Math.sin(yaw) * 0.08, z - Math.cos(yaw) * 0.08) - hW(x + Math.sin(yaw) * 0.08, z + Math.cos(yaw) * 0.08), 0.16);
+        } else if (k.st === 'ski' && !foot) {                                                    // oblúčiky: náklon, vytočenie a vybočenie do strany
           const ph = (k._d || 0) * 8 + k.ph * 40, sw = Math.sin(ph);
           tilt = 0.2; roll = sw * 0.34; turn = Math.cos(ph) * 0.42;
           x += Math.cos(yaw) * sw * 0.045; z -= Math.sin(yaw) * sw * 0.045;
           y = hW(x, z);
-        } else if (k.st === 'walk') {                                            // kolísavá chôdza v lyžiarkach
+        } else if (k.st === 'walk' || foot) {                                            // kolísavá chôdza v lyžiarkach
           const ph = (k._d || 0) * 38;
           y += Math.abs(Math.sin(ph)) * 0.006; roll = Math.sin(ph) * 0.07;
         }
       }
       k._lx = k.x; k._ly = k.y; k._yaw = yaw;
       k._on = true; k._wx = x; k._wy = y; k._wz = z;
-      if (k.st === 'ski') {
+      if (k.st === 'ski' && !k.k) {
         const q = k._tk;
         if (q && q.f === R3.frame - 1) {
           const mv = Math.hypot(k.x - q.x, k.y - q.z);
@@ -1664,12 +1771,23 @@ if (MODE3D) (() => {
       }
       const nm = k.nm || 0, sc = guestAge(k) < 14 ? 0.72 + 0.1 * ((k.ph * 7) % 1) : 0.94 + 0.16 * ((k.ph * 7) % 1), fat = 0.94 + 0.2 * ((k.ph * 13) % 1);      // deti sú menšie
       _m.compose(_p.set(x, y, z), _q.setFromEuler(_e2.set(tilt, yaw + turn, roll)), _s.set(sc * fat, sc, sc * fat));
-      skBody.setMatrixAt(n, _m); skGear.setMatrixAt(n, _m); skHelm.setMatrixAt(n, _m); skPant.setMatrixAt(n, _m);
+      if (k.k) {
+        if (bic) {
+          /* na svahu sedí v sedle, inak má bicykel vedľa seba; na sedačke visí bicykel za operadlom */
+          const on = k.st === 'ski', back = k.st === 'ride', sx = Math.sin(yaw), cz = Math.cos(yaw);
+          suBike.setMatrixAt(nb, on ? _m : _m2.compose(_p.set(x + (back ? -sx * 0.17 : cz * 0.075), y, z + (back ? -cz * 0.17 : -sx * 0.075)), _q.setFromEuler(_e2.set(0, yaw + (back ? Math.PI / 2 : 0), 0)), _s.set(sc, sc, sc)));
+          suBike.setColorAt(nb++, _c.set(BIKES[(nm * 3 + 2) % BIKES.length]));
+          if (on) _m.multiply(RIDE);
+          suRider.setMatrixAt(nw++, _m);
+        } else suHike.setMatrixAt(nh++, _m);
+      } else skGear.setMatrixAt(n, _m);
+      skBody.setMatrixAt(n, _m); skHelm.setMatrixAt(n, _m); skPant.setMatrixAt(n, _m);
       skHelm.setColorAt(n, _c.set(HELMETS[(nm * 5 + 3) % HELMETS.length])); skPant.setColorAt(n, _c.set(PANTS[(nm * 3 + 1) % PANTS.length]));
       skBody.setColorAt(n, _c.set(JACKETS[k.ci]));
       n++;
     }
-    for (const m of [skBody, skGear, skHelm, skPant]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (n && m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const [m, q] of [[suHike, nh], [suRider, nw], [suBike, nb]]) { m.count = q; m.instanceMatrix.needsUpdate = true; if (q && m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of [skBody, skGear, skHelm, skPant]) { m.count = m === skGear && S.su ? 0 : n; m.instanceMatrix.needsUpdate = true; if (n && m.instanceColor) m.instanceColor.needsUpdate = true; }
     /* značka nad vybraným hosťom */
     const g = sel && sel.k === 'g' ? sel.o : null;
     const w = R3.follow && R3.follow.role ? R3.follow : null, mk = w || g;                  // alebo nad sledovaným zamestnancom
@@ -1688,7 +1806,7 @@ if (MODE3D) (() => {
     kuchar: { coat: '#fbfbfb', band: '#fbfbfb', pants: '#59636f', hat: '#ffffff', chef: 1 }
   };
   function workerModel(r) {
-    const c = SUIT[r], m = new Mdl(), a = new Mdl(), x = new Mdl();
+    const c = SUIT[r], m = new Mdl(), a = new Mdl(), x = new Mdl(), sk = new Mdl();
     const cyl = (o, col, rx, hh, rz, px, py, pz, ax, az) => o.add(G.cyl, col, mat(px, py, pz, rx, hh, rz, ax, 0, az));
     cyl(m, c.coat, 0.037, 0.078, 0.026, 0, 0.146, 0); cyl(m, c.coat, 0.034, 0.024, 0.026, 0, 0.104, 0);
     cyl(m, c.band, 0.0375, 0.01, 0.0268, 0, 0.133, 0);                              // reflexný pás
@@ -1701,7 +1819,7 @@ if (MODE3D) (() => {
     else { m.sph(c.hat, c.helmet ? 0.03 : 0.0275, 0, 0.222, -0.002, 0.9); if (c.helmet) m.box(c.hat, 0.04, 0.006, 0.02, 0, 0.222, 0.026); else m.sph(c.band, 0.009, 0, 0.25, -0.004); }
     if (r === 'zachranar') {                                                     // biely kríž vpredu aj na chrbte, batoh a lyže
       for (const s of [-1, 1]) { m.box('#ffffff', 0.008, 0.034, 0.004, 0, 0.16, s * 0.0265); m.box('#ffffff', 0.03, 0.009, 0.004, 0, 0.162, s * 0.0268); }
-      for (const sx of [-1, 1]) m.box('#f4f6f9', 0.018, 0.006, 0.25, sx * 0.022, 0.003, 0.02);
+      for (const sx of [-1, 1]) sk.box('#f4f6f9', 0.018, 0.006, 0.25, sx * 0.022, 0.003, 0.02);
       /* záchranné sane za hliadkou */
       x.box('#c9302a', 0.13, 0.035, 0.3, 0, 0.035, -0.42); x.box('#e9b522', 0.1, 0.03, 0.2, 0, 0.064, -0.43); x.box('#ffffff', 0.05, 0.004, 0.014, 0, 0.081, -0.43); x.box('#ffffff', 0.014, 0.004, 0.05, 0, 0.081, -0.43);
       for (const sx of [-1, 1]) x.tube('#8a93a0', 0.004, sx * 0.05, 0.05, -0.27, sx * 0.03, 0.105, -0.03);
@@ -1713,19 +1831,19 @@ if (MODE3D) (() => {
     if (r === 'strojnik') a.box('#aab3c0', 0.008, 0.012, 0.075, 0, -0.092, 0.036);                       // kľúč
     if (r === 'kuchar') { a.box('#b9c2cf', 0.006, 0.006, 0.07, 0, -0.092, 0.036); a.sph('#b9c2cf', 0.013, 0, -0.095, 0.072, 0.5); }      // naberačka
     if (r === 'vlekar') a.box('#e3482f', 0.03, 0.03, 0.005, 0, -0.1, 0.012);                                  // terčík
-    return { body: m.geo(), arm: a.geo(), extra: x.p.length ? x.geo() : null };
+    return { body: m.geo(), arm: a.geo(), extra: x.p.length ? x.geo() : null, ski: sk.p.length ? sk.geo() : null };
   }
   const gStaff = new T.Group();
   scene.add(gStaff);
   R3.staff = {};
   for (const r in ROLES) {
-    const M = workerModel(r), g = new T.Group(), body = new T.Mesh(M.body, matV), arm = new T.Mesh(M.arm, matV), extra = M.extra ? new T.Mesh(M.extra, matV) : null;
+    const M = workerModel(r), g = new T.Group(), body = new T.Mesh(M.body, matV), arm = new T.Mesh(M.arm, matV), extra = M.extra ? new T.Mesh(M.extra, matV) : null, ski = M.ski ? new T.Mesh(M.ski, matV) : null;
     arm.position.set(0.045, 0.178, 0.003);
-    g.add(body, arm); if (extra) g.add(extra);
+    g.add(body, arm); if (extra) g.add(extra); if (ski) g.add(ski);
     for (const o of g.children) o.castShadow = true;
     g.scale.setScalar(1.12); g.visible = false;
     gStaff.add(g);
-    R3.staff[r] = { role: r, g, arm, extra, _on: false, _wx: 0, _wy: 0, _wz: 0 };
+    R3.staff[r] = { role: r, g, arm, extra, ski, _on: false, _wx: 0, _wy: 0, _wz: 0 };
   }
 
   /* Trasa hliadky: hore lanovkou a dolu tou istou cestou, ktorou jazdia hostia. Každý deň je na rade iná lanovka. */
@@ -1792,9 +1910,9 @@ if (MODE3D) (() => {
     /* horská služba */
     const R = R3.patrol;
     if (!R || c >= liftCloseT() + 15 || !S.lifts.includes(R.l)) return null;
-    const P = R.l._p3, up = P.len / liftT(R.l).speed, down = R.len / 1.05, rest = 14, T0 = rest + up + down;
+    const P = R.l._p3, up = P.len / liftT(R.l).speed, down = R.len / (S.su ? 0.6 : 1.05), rest = 14, T0 = rest + up + down;
     let q = (c - DAY_START) % T0;
-    if (q < rest) { const p = side(R.l, -0.25, -(SIDE + 0.35)); return { x: p.x, z: p.z, yaw: Math.PI * 0.1 + 0.4 * Math.sin(c * 0.4), arm: -0.25, sled: true }; }
+    if (q < rest) { const p = side(R.l, -0.25, -(SIDE + 0.35)); return { x: p.x, z: p.z, yaw: Math.PI * 0.1 + 0.4 * Math.sin(c * 0.4), arm: -0.25, sled: !S.su }; }
     q -= rest;
     if (q < up) {
       let d = P.len * q / up;
@@ -1807,6 +1925,7 @@ if (MODE3D) (() => {
     let i = 1;
     while (i < R.at.length - 1 && R.at[i] < d) i++;
     const a = R.pts[i - 1], b = R.pts[i], f = clamp((d - R.at[i - 1]) / (R.at[i] - R.at[i - 1] || 1), 0, 1), w = d * 5, dir = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    if (S.su) return { x: lerp(a[0], b[0], f), z: lerp(a[1], b[1], f), yaw: dir, roll: Math.sin(d * 38) * 0.06, arm: -0.3 + 0.5 * Math.sin(d * 38) };      // v lete ide pešo
     return { x: lerp(a[0], b[0], f) + Math.cos(dir) * Math.sin(w) * 0.05, z: lerp(a[1], b[1], f) - Math.sin(dir) * Math.sin(w) * 0.05, yaw: dir + Math.cos(w) * 0.25, tilt: 0.16, roll: Math.sin(w) * 0.2, arm: -0.7, sled: true };
   }
   let staffT = 0;
@@ -1821,6 +1940,7 @@ if (MODE3D) (() => {
       o.g.position.set(s.x, o._wy, s.z);
       o.g.rotation.set(s.tilt || 0, s.yaw, s.roll || 0, 'YXZ');
       o.arm.rotation.set(s.arm, 0, r === 'vlekar' ? 0.25 : 0.12);
+      if (o.ski) o.ski.visible = !S.su;
       if (o.extra) o.extra.visible = r !== 'zachranar' || !!s.sled;
     }
   }
@@ -1839,7 +1959,7 @@ if (MODE3D) (() => {
   };
 
   function updateGroomers() {
-    const tour = R3.tour, work = S.clock > liftCloseT() + 12 && tour.length > 1;
+    const tour = R3.tour, work = !S.su && S.clock > liftCloseT() + 12 && tour.length > 1;
     for (const g of R3.groomers) {
       g.moving = work;
       if (!work) { g.lx = null; g.g.position.set(g.hx, hW(g.hx, g.hz) + 0.01, g.hz); g.g.rotation.set(0, 0, 0); continue; }

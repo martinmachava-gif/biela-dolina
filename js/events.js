@@ -7,7 +7,7 @@ const EV_GAP = [3, 5];                 // koľko dní prejde medzi udalosťami
 const EV_REPEAT = 14;                  // tá istá udalosť sa skôr nezopakuje
 const blankEvents = () => ({ next: 4, plan: null, last: {}, mods: [], due: [], n: 0 });
 
-const evDay = () => (S.season - 1) * SEASON_DAYS + S.day;
+const evDay = () => (S.season - 1) * SEASON_DAYS + (S.off || 0) + S.day;
 const evOn = m => { const d = evDay(); return d >= m.from && d <= m.to && !(m.tc && d === m.to && S.clock >= m.tc); };
 /* Súčin bežiacich účinkov daného druhu: vis = návštevnosť, liftCost = prevádzka lanoviek, risk = poruchy. */
 const evMod = k => S.ev.mods.reduce((a, m) => (m.k === k && evOn(m) ? a * m.v : a), 1);
@@ -20,7 +20,7 @@ const evShut = i => evBlack && diff[i] === 2;
 
 /* Sumy sa odvíjajú od bežného denného príjmu, aby mali váhu v malom aj veľkom stredisku. */
 function evBase() {
-  const h = S.hist.slice(-6).filter(d => d.vis > 0);
+  const h = S.hist.filter(d => d.vis > 0 && (d.d >= 1000) === !!S.su).slice(-6);      // leto sa meria letom a zima zimou
   return clamp(h.length ? h.reduce((a, d) => a + d.inc, 0) / h.length : 1200, 900, 40000);
 }
 const evSum = k => { const v = evBase() * k; return v < 1000 ? Math.max(100, Math.round(v / 50) * 50) : Math.round(v / 100) * 100; };
@@ -232,8 +232,8 @@ function evSchedule() {
   const d = evDay(), E = S.ev;
   if (E.plan && E.plan.day === d) return;               // po načítaní hry ostáva tá istá udalosť
   E.plan = null;
-  if (d < E.next || S.today.closed || S.day > SEASON_DAYS - 3) return;
-  const can = Object.keys(EVENTS).filter(k => !(d - E.last[k] < EV_REPEAT) && EVENTS[k].ok());
+  if (d < E.next || S.today.closed || (S.su ? S.su.d > SUMMER_DAYS - 2 : S.day > SEASON_DAYS - 3)) return;
+  const can = Object.keys(EVENTS).filter(k => (S.su ? EVENTS[k].su : EVENTS[k].su !== 1) && !(d - E.last[k] < EV_REPEAT) && EVENTS[k].ok());
   if (!can.length) return;
   const ws = can.map(k => EVENTS[k].w * (k === 'uraz' ? (E.safe === S.season ? 0.2 : 1) * Math.max(0.2, 1 - 0.13 * crew('zachranar')) : 1));
   const id = pickWeighted(can, ws), at = EVENTS[id].at;

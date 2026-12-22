@@ -44,6 +44,11 @@ function cleanSave(raw) {
   if (!Array.isArray(d.piste) || d.piste.length !== N || !Array.isArray(d.lifts) || !Array.isArray(d.buildings)) return null;
   if (!Number.isInteger(d.day) || d.day < 0 || d.day >= SEASON_DAYS || !Number.isInteger(d.season) || d.season < 1) return null;
   d.piste = d.piste.map(v => (v ? 1 : 0));
+  d.off = isNum(d.off) ? clamp(Math.floor(d.off), 0, 1e6) : 0;
+  const u = d.su;
+  d.su = isObj(u) && Number.isInteger(u.d) && u.d >= 0 && u.d < SUMMER_DAYS && d.season > 1 ? { d: u.d, ask: u.ask ? 1 : 0, last: u.last ? 1 : 0 } : null;
+  if (d.su) d.day = 0;
+  for (const k of ['wprice', 'lprice']) if (d[k] != null) { if (isNum(d[k])) d[k] = clamp(Math.round(d[k]), 1, 150); else delete d[k]; }
   d.art = Array.from({ length: N }, (_, i) => (Array.isArray(d.art) && isNum(d.art[i]) ? clamp(d.art[i], 0, 400) : 0));
   d.price = clamp(Math.round(d.price), 1, 150); d.rep = clamp(d.rep, 0, 100); d.snow = clamp(d.snow, 0, 400);
   d.clock = isNum(d.clock) ? d.clock : DAY_START;
@@ -75,7 +80,7 @@ function cleanSave(raw) {
   d.yesterday = isObj(y) && isNum(y.incSum) && isNum(y.expSum) && isNum(y.day) ? Object.assign(y, { inc: numsOnly(y.inc), exp: numsOnly(y.exp), c: numsOnly(y.c) }) : null;
   d.today = null;
   if (d.lv != null) { d.lv = numsOnly(d.lv); for (const k in d.lv) d.lv[k] = clamp(Math.round(d.lv[k]), 0, 2); }
-  const E = Object.assign(blankEvents(), isObj(d.ev) ? d.ev : { next: (d.season - 1) * SEASON_DAYS + d.day + 1 });
+  const E = Object.assign(blankEvents(), isObj(d.ev) ? d.ev : { next: (d.season - 1) * SEASON_DAYS + (d.off || 0) + d.day + 1 });
   if (!isNum(E.next)) E.next = 0;
   if (!isNum(E.n)) E.n = 0;
   E.last = numsOnly(E.last);

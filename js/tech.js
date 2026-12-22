@@ -167,10 +167,45 @@ const TECH = {
     full: 'Zrubová koliba', cls: 'reštaurácia s obsluhou',
     rows: [],
     info: ['Drevená reštaurácia v štýle pastierskych salašov. Na lístku bývajú bryndzové halušky, kapustnica a pirohy. Hosť si sadne, zohreje sa a minie viac než v bufete.']
+  },
+  bikepark: {
+    full: 'Bikepark s požičovňou', cls: 'letné trate pre horské bicykle',
+    rows: [
+      ['Náročnosť tratí', 'modrá, červená, čierna ako na zjazdovkách'],
+      ['Bicykel', 'celoodpružený, na zjazd so zdvihom okolo 200 mm'],
+      ['Povinná výbava', 'prilba, na ťažších tratiach aj chrániče']
+    ],
+    info: [
+      'Cyklista sa vyvezie lanovkou a dolu jazdí po trati s klopenými zákrutami, vlnami a skokmi. Bicykel visí na držiaku na sedačke alebo sa zmestí do kabínky.',
+      'Hladké trate stavané strojom sa označujú ako flow, prírodné s koreňmi a kameňmi ako technické. Dážď trate vymýva, preto sa počas leta priebežne opravujú.'
+    ],
+    game: 'V hre jazdia cyklisti po tvojich zjazdovkách. Viac ich príde, keď máš otvorené modré, červené aj čierne diely.'
+  },
+  vyhliadka: {
+    full: 'Drevená vyhliadková veža', cls: 'turistická atrakcia',
+    rows: [
+      ['Konštrukcia', 'lepené smrekové hranoly a oceľové spoje'],
+      ['Prístup', 'schodisko, novšie veže aj bezbariérová rampa']
+    ],
+    info: [
+      'Vyhliadkové veže a chodníky v korunách stromov patria k hlavným letným lákadlám horských stredísk. Lanovka k nim privezie aj ľudí, ktorí by na hrebeň nevyšli pešo.',
+      'Plošina býva nad vrcholmi stromov, aby výhľad po rokoch nezarástol. Pri búrke sa veža zatvára, lebo ako najvyšší bod na hrebeni priťahuje blesky.'
+    ]
+  },
+  lanpark: {
+    full: 'Lanové centrum', cls: 'lezecké prekážky v korunách',
+    rows: [
+      ['Istenie', 'sedací úväz a dve karabíny alebo priebežný vozík'],
+      ['Trate', 'odstupňované podľa výšky a veku']
+    ],
+    info: [
+      'Návštevník prechádza medzi plošinami po lávkach, sieťach a hojdajúcich sa kladách, na konci sa zvezie na kladke. Celý čas je pripnutý k istiacemu lanu.',
+      'Pri priebežnom istení sa karabína po celej trati neodopína, takže ju bezpečne zvládnu aj deti. Laná a istenie sa pravidelne kontrolujú.'
+    ]
   }
 };
 
-const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba'];
+const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba', 'bikepark', 'vyhliadka', 'lanpark'];
 const techName = k => (LIFT_TYPES[k] || BUILDINGS[k] || TECH[k]).name;
 
 /* Skutočná predloha lanovky aj s tým, čo sa na nej zmodernizovalo. */

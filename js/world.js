@@ -5,6 +5,7 @@ const W = 44, H = 30, N = W * H;
 const BASE = { x: 22, y: 27 };            // stred dediny (dlaždica)
 const BASE_PT = { x: 22.5, y: 25.7 };     // miesto, kde sa hostia zhromažďujú
 const SEASON_DAYS = 105;                  // 1. dec. až 15. mar.
+const SUMMER_DAYS = 14;                   // letná prevádzka medzi sezónami, 1. až 14. júl
 const NIGHT_CLOSE = 1200, NIGHT_END = 1260;                // večerné lyžovanie: lanovky do 20:00, deň sa končí o 21:00
 const DAY_START = 480, LIFT_CLOSE = 960, DAY_END = 1035;   // minúty od polnoci
 const EPS = 0.006;                        // o koľko smie zjazdovka stúpať
@@ -127,6 +128,18 @@ const BUILDINGS = {
     name: 'Ratraky', cost: 16000, upkeep: 350,
     desc: 'Garáž so snežným pásovým vozidlom. Upraví každú noc ďalších 50 dielov zjazdoviek. Upravený svah hostí viac baví.'
   },
+  bikepark: {
+    name: 'Bikepark', cost: 34000, upkeep: 280, near: 9, su: 1,
+    desc: 'V lete priláka cyklistov, ktorí sa vyvezú lanovkou a jazdia dolu po zjazdovkách. Časť z nich si bicykel požičia. Čím viac dlhých a rôznych zjazdoviek, tým lepšie. Musí stáť pri dedine.'
+  },
+  vyhliadka: {
+    name: 'Vyhliadka', cost: 26000, upkeep: 90, su: 1, slots: 45, funTime: 22, price: 5, sat: 7, tire: 0.04,
+    desc: 'Drevená veža s výhľadom na celé údolie. Láka turistov aj rodiny, vstup stojí 5 €. Postav ju do 750 m od hornej stanice sedačky alebo kabínky, ďalej hostia nezájdu.'
+  },
+  lanpark: {
+    name: 'Lanové centrum', cost: 24000, upkeep: 260, near: 9, su: 1, slots: 24, funTime: 65, price: 14, sat: 9, tire: 0.2,
+    desc: 'Lávky, siete a kladky pre deti aj dospelých. V lete priláka rodiny, vstup stojí 14 €. Naraz sa zmestí 24 ľudí. Musí stáť pri dedine.'
+  },
   skola: {
     name: 'Lyžiarska škola', cost: 18000, upkeep: 300, near: 9,
     desc: 'Väčšina začiatočníkov si kúpi lekciu (bežne za ' + ECON.schoolFee + ' €) a odchádza spokojnejšia. Škola zvládne ' + ECON.schoolCap + ' žiakov denne a priláka viac rodín. Musí stáť pri dedine.'
@@ -212,13 +225,17 @@ const elevM = i => Math.round(820 + elev[i] * ELEV_M);
 /* ---------- Kalendár a počasie ---------- */
 
 const DOW = ['So', 'Ne', 'Po', 'Ut', 'St', 'Št', 'Pi'];   // sezóna sa otvára v sobotu
+/* Deň do kalendára: zimné dni sú 0 až 104, letné majú číslo od 1000. */
+const calDay = () => (S.su ? 1000 + S.su.d : S.day);
 function dateStr(day) {
+  if (day >= 1000) return DOW[(day - 1000) % 7] + ' ' + (day - 999) + '. júl';
   const ML = [31, 31, 28, 31], MN = ['dec.', 'jan.', 'feb.', 'mar.'];
   let d = day, m = 0;
   while (m < 3 && d >= ML[m]) { d -= ML[m]; m++; }
   return DOW[day % 7] + ' ' + (d + 1) + '. ' + MN[m];
 }
 function dayFactor(day) {
+  if (day >= 1000) return (day - 1000) % 7 <= 1 ? 1.45 : (day - 1000) % 7 === 6 ? 1.05 : 0.85;
   const dow = day % 7;
   let f = dow <= 1 ? 1.5 : dow === 6 ? 1.0 : 0.75;
   if (day >= 23 && day <= 36) f = Math.max(f, 1.35) * 1.05;   // Vianoce a Nový rok
@@ -266,7 +283,7 @@ function blankState(sd) {
     v: 1, seed: sd, money: 45000, loan: 0, day: 0, season: 1, clock: DAY_START, price: 11, rep: 45,
     snow: 52, art: new Array(N).fill(0), piste: new Array(N).fill(0), lifts: [], buildings: [], nextId: 1,
     marketing: 0, maint: 1, fc: null, goals: {}, hist: [], best: { vis: 0 }, tot: { inc: 0, exp: 0, vis: 0, build: 0 },
-    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0
+    weather: genWeather(0, null), today: null, yesterday: null, log: [], speed: 1, intro: true, ev: blankEvents(), team: blankTeam(), vil: 0, vilNext: 0, su: null, off: 0
   };
 }
 
@@ -276,7 +293,7 @@ function serialize() {
 }
 /* Načítaná hra začína deň vždy od rána. Zo stavu uprostred dňa preto treba odrátať, čo dnešná prevádzka už zarobila
    a minula, inak by sa to započítalo dvakrát. Stavby, nábor a rozhodnutia ostávajú. */
-const DAY_FLOW = { inc: ['ticket', 'night', 'food', 'rental', 'school'], exp: ['goods', 'repairs', 'lifts', 'light'] };
+const DAY_FLOW = { inc: ['ticket', 'night', 'food', 'rental', 'school', 'bike', 'fun'], exp: ['goods', 'repairs', 'lifts', 'light'] };
 function snapshotState() {
   const d = serialize(), t = d.today;
   if (d.over || !t) return d;

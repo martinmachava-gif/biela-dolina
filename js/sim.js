@@ -16,7 +16,7 @@ const litT = new Uint8Array(N);          // dlaždice v dosahu stožiarov
 const liftCloseT = () => (nightNow ? NIGHT_CLOSE : LIFT_CLOSE);
 const dayEndT = () => (nightNow ? NIGHT_END : DAY_END);
 const nightPrice = () => Math.max(1, Math.round(S.price * ECON.nightTicket));
-const nightWanted = () => S.nightOn !== false && !S.ev.mods.some(m => m.k === 'dark' && evOn(m)) && S.buildings.some(b => b.type === 'svetlo');
+const nightWanted = () => !S.su && S.nightOn !== false && !S.ev.mods.some(m => m.k === 'dark' && evOn(m)) && S.buildings.some(b => b.type === 'svetlo');
 function setNightOn(on) { S.nightOn = !!on; panelDirty = true; }
 let notify = () => {};                 // nastaví ui.js: (druh, údaje)
 
@@ -102,7 +102,7 @@ function rebuildNav() {
       if (dx * dx + dy * dy <= LR * LR + 0.3 && inMap(b.x + dx, b.y + dy)) litT[idx(b.x + dx, b.y + dy)] = 1;
     }
   }
-  for (let i = 0; i < N; i++) openT[i] = S.piste[i] && snowDepth(i) >= MIN_SNOW && (!nightNow || litT[i]) && !evShut(i) ? 1 : 0;
+  for (let i = 0; i < N; i++) openT[i] = S.piste[i] && (S.su || snowDepth(i) >= MIN_SNOW) && (!nightNow || litT[i]) && !evShut(i) ? 1 : 0;
   fields.clear(); nodeCache.clear();
   fields.set(0, bfs(openNear(BASE.x, BASE.y, 3, 2)));
   for (const l of S.lifts) fields.set(l.id, bfs(openNear(l.x1, l.y1, 1, 1)));
@@ -121,7 +121,7 @@ function rebuildNav() {
       r.to = id; r.start = bs;
       l._routes.push(r);
     }
-    l._has = l.open && l._routes.length > 0;
+    l._has = l.open && l._routes.length > 0 && !suIdle(l);
   }
   for (const l of S.lifts) l._usable = l._has && l._routes.some(r => r.to === 0 || liftsAround(r.to, true).length > 0);
   for (const l of S.lifts) l._acc = false;
@@ -152,7 +152,9 @@ const FOOD_LEVELS = [
 const foodLevel = b => FOOD_LEVELS[b.pl == null ? 1 : b.pl];
 const foodPrice = b => Math.round(BUILDINGS[b.type].price * foodLevel(b).k);
 const foodGoods = b => BUILDINGS[b.type].price * ECON.goodsShare * (1 - 0.03 * crew('kuchar'));                // suroviny na jedno jedlo
-const bUpkeep = b => Math.round(BUILDINGS[b.type].upkeep * (b.off ? 0.3 : 1));   // zatvorená prevádzka stojí menej
+/* Zatvorená prevádzka stojí menej; letné stavby v zime nestoja nič a požičovňa, škola a garáž v lete len tretinu. */
+const bSeason = b => (BUILDINGS[b.type].su ? (S.su ? 1 : 0) : S.su && (b.type === 'pozicovna' || b.type === 'skola' || b.type === 'ratrak') ? SU.idle : 1);
+const bUpkeep = b => Math.round(BUILDINGS[b.type].upkeep * (b.off ? 0.3 : 1) * bSeason(b));
 const bDay = b => b.day || (b.day = { n: 0, inc: 0, full: 0 });     // pozor: b.x a b.y sú súradnice budovy
 const bProfit = (b, d) => Math.round(d.inc - d.n * foodGoods(b) - bUpkeep(b));
 function setFoodLevel(b, n) { b.pl = clamp(n, 0, 2); panelDirty = true; }
@@ -213,21 +215,23 @@ function resortStats() {
   const groomers = cnt('ratrak');
   const groomQ = openN ? clamp((30 + 50 * groomers) * (1 + 0.12 * crew('ratrak')) / openN, 0.35, 1) : 1;
   const fair = Math.min(70, (6.5 + 0.055 * openN + 0.9 * liftScore + 2.5 * variety) * (0.7 + S.rep / 100 * 0.6) * (1 + 0.01 * crew('zachranar')));
-  return {
+  const st = {
     total, openN, by, variety, liftScore, liftsOk, groomQ, fair,
     parks: cnt('parkovisko'), hotels: cnt('hotel'), rentals: cnt('pozicovna'), cannons: cnt('delo'), schools: cnt('skola'), lights: cnt('svetlo'), groomers,
     parking: ECON.parkBase + ECON.parkAdd * cnt('parkovisko')
   };
+  if (S.su) { st.groomQ = 1; st.su = summerDraw(st); st.fair = summerFair(st); }
+  return st;
 }
 
-function routeScore(skill, r) {
+function routeScore(s, r) {
   if (!r.len) return 0.25;
-  const v = VAL[skill], avg = (v[0] * r.mix[0] + v[1] * r.mix[1] + v[2] * r.mix[2]) / r.len;
+  const v = guestVal(s), avg = (v[0] * r.mix[0] + v[1] * r.mix[1] + v[2] * r.mix[2]) / r.len;
   return Math.max(0.05, avg * (0.4 + 0.6 * Math.min(1, r.len / 12)));
 }
 function liftScoreFor(s, l) {
   let m = 0.05;
-  for (const r of l._routes) m = Math.max(m, routeScore(s.skill, r));
+  for (const r of l._routes) m = Math.max(m, routeScore(s, r));
   return m;
 }
 /* ---------- Pokrytie ----------
@@ -369,6 +373,7 @@ function calcVisitors() {
   const st = RS, t = S.today;
   t.cap = st.parking; t.parkFull = false; t.hotel = 0;
   if (!nodeLifts(0).length || st.openN === 0) { t.closed = true; return 0; }
+  if (S.su) return summerVisitors();
   const df = dayFactor(S.day), pf = priceFactor();
   let pot = 18 + 1.7 * Math.pow(st.openN, 0.9) + 6 * st.liftScore + 18 * st.variety;
   pot *= 0.3 + S.rep / 100 * 1.2;
@@ -391,7 +396,7 @@ function ensureForecast() {
   if (!S.fc) S.fc = [];
   while (S.fc.length < 3) {
     const prev = S.fc.length ? S.fc[S.fc.length - 1] : S.weather;
-    S.fc.push(genWeather(S.day + S.fc.length + 1, prev, scWarm()));
+    S.fc.push(S.su ? genSummerWeather(prev) : genWeather(S.day + S.fc.length + 1, prev, scWarm()));
   }
 }
 
@@ -411,12 +416,12 @@ function startDay() {
   for (const l of S.lifts) {
     l._queue = []; l._timer = 0; l._rides = 0; l._broken = 0; l._out = false; l._stopped = 0; l._qh = []; l._balk = 0;
     l._wsum = 0; l._wmax = 0; l._qmax = 0; l._down = 0;
-    l._breakAt = !calm && l.open && Math.random() < liftT(l).risk * risk ? DAY_START + 60 + Math.random() * 330 : 0;
+    l._breakAt = !calm && l.open && !suIdle(l) && Math.random() < liftT(l).risk * risk ? DAY_START + 60 + Math.random() * 330 : 0;
   }
   ensureForecast();
   evMorning();
   rebuildNav();
-  rivalMorning();
+  if (!S.su) rivalMorning();                       // súper má v lete zatvorené
   let n = calcVisitors();
   arrivals = [];
   for (let i = 0; i < n; i++) arrivals.push(DAY_START + 4 + (Math.random() + Math.random() * 0.6) / 1.6 * 215);
@@ -468,40 +473,8 @@ function startNight() {
   notify('night', n);
 }
 
-function endDay() {
-  for (const s of skiers) if (s.st !== 'gone') depart(s);
-  skiers = [];
-  const t = S.today, w = S.weather;
-  if (nightNow) {                                    // večerná prevádzka: svetlá a dlhší chod lanoviek
-    let extra = 0;
-    for (const l of S.lifts) if (l.open && l._usable) extra += liftT(l).upkeep * ECON.nightLift * maintLevel().cost;
-    if (extra) addExp('lifts', Math.round(extra));
-    addExp('light', RS.lights * ECON.lightNight);
-    nightNow = false;
-    rebuildNav();
-  }
-  for (const b of S.buildings) {                   // uzávierka občerstvenia
-    if (!BUILDINGS[b.type].cap) continue;
-    const d = bDay(b), pr = bProfit(b, d);
-    b.prev = { n: d.n, inc: d.inc, full: d.full, profit: pr };
-    const tt = b.tot || (b.tot = { n: 0, inc: 0, profit: 0, days: 0 });
-    tt.n += d.n; tt.inc += d.inc; tt.profit += pr; tt.days++;
-  }
-  evEvening();
-  if (t.hotel) addInc('hotel', t.hotel * svcPrice('hotel'));
-  const fx = fixedCosts();
-  if (fx.lifts) addExp('lifts', fx.lifts);
-  if (fx.buildings) addExp('buildings', fx.buildings);
-  addExp('admin', fx.admin);
-  if (fx.staff) addExp('staff', fx.staff);
-  teamEvening();
-  rivalEvening();
-  villageEvening();
-  if (fx.pistes) addExp('pistes', fx.pistes);
-  if (S.loan > 0) addExp('interest', Math.round(S.loan * ECON.loanRate));
-  if (S.money < 0) addExp('interest', Math.round(-S.money * ECON.overdraftRate));
-
-  /* Noc: sneženie, odmäk, snežné delá. */
+/* Noc: sneženie, odmäk, snežné delá. */
+function snowNight(w) {
   S.snow += w.snowfall;
   if (w.temp > 0) S.snow -= w.temp * 2 + (w.type === 'rain' ? 6 : 0);
   S.snow = clamp(S.snow - 0.6 - S.snow * 0.022, 0, 220);     // sneh sadá
@@ -522,13 +495,50 @@ function endDay() {
     }
   }
   if (cannonsOn) addExp('snow', cannonsOn * ECON.cannonNight);
+}
+
+function endDay() {
+  for (const s of skiers) if (s.st !== 'gone') depart(s);
+  skiers = [];
+  const t = S.today, w = S.weather;
+  if (nightNow) {                                    // večerná prevádzka: svetlá a dlhší chod lanoviek
+    let extra = 0;
+    for (const l of S.lifts) if (l.open && l._usable) extra += liftT(l).upkeep * ECON.nightLift * maintLevel().cost;
+    if (extra) addExp('lifts', Math.round(extra));
+    addExp('light', RS.lights * ECON.lightNight);
+    nightNow = false;
+    rebuildNav();
+  }
+  for (const b of S.buildings) {                   // uzávierka občerstvenia
+    if (!BUILDINGS[b.type].cap) continue;
+    const d = bDay(b), pr = bProfit(b, d);
+    b.prev = { n: d.n, inc: d.inc, full: d.full, profit: pr };
+    const tt = b.tot || (b.tot = { n: 0, inc: 0, profit: 0, days: 0 });
+    tt.n += d.n; tt.inc += d.inc; tt.profit += pr; tt.days++;
+  }
+  if (S.su) funEvening();
+  evEvening();
+  if (t.hotel) addInc('hotel', t.hotel * svcPrice('hotel'));
+  const fx = fixedCosts();
+  if (fx.lifts) addExp('lifts', fx.lifts);
+  if (fx.buildings) addExp('buildings', fx.buildings);
+  addExp('admin', fx.admin);
+  if (fx.staff) addExp('staff', fx.staff);
+  teamEvening();
+  if (!S.su) rivalEvening();
+  villageEvening();
+  if (fx.pistes) addExp('pistes', fx.pistes);
+  if (S.loan > 0 && !S.su) addExp('interest', Math.round(S.loan * ECON.loanRate));
+  if (S.money < 0) addExp('interest', Math.round(-S.money * ECON.overdraftRate));
+
+  if (!S.su) snowNight(w);
 
   const inc = sumVals(t.inc), exp = sumVals(t.exp);
   const avg = t.gone ? t.sat / t.gone : null;
   /* Deň s hŕstkou hostí pohne reputáciou menej než plný deň. */
   if (avg != null) S.rep = clamp(S.rep + (avg - S.rep) * 0.12 * Math.min(1, t.gone / 40), 0, 100);
-  t.incSum = inc; t.expSum = exp; t.avg = avg; t.day = S.day;
-  S.hist.push({ d: S.day, s: S.season, vis: t.vis, inc: Math.round(inc), exp: Math.round(exp), sat: avg == null ? null : Math.round(avg) });
+  t.incSum = inc; t.expSum = exp; t.avg = avg; t.day = calDay();
+  S.hist.push({ d: calDay(), s: S.season, vis: t.vis, inc: Math.round(inc), exp: Math.round(exp), sat: avg == null ? null : Math.round(avg) });
   if (S.hist.length > 120) S.hist.shift();
   S.tot.inc += inc; S.tot.exp += exp; S.tot.vis += t.vis;
   S.best.vis = Math.max(S.best.vis, t.vis);
@@ -537,14 +547,15 @@ function endDay() {
   checkGoals();
   scEvening();                                     // ešte s dnešnou reklamou, aby platil podiel, ktorý hráč celý deň videl
   if (S.marketing > 0) S.marketing--;
-  S.day++;
+  if (S.su) { S.su.d++; S.su.ask = 0; S.off = (S.off || 0) + 1; } else S.day++;
   if (S.money < -ECON.debtLimit) {
     S.debtDays = (S.debtDays || 0) + 1;
     if (S.debtDays >= ECON.debtGrace) { S.over = true; S.speed = 0; saveLocal(); notify('gameover'); return; }
     notify('debt', ECON.debtGrace - S.debtDays);
   } else S.debtDays = 0;
+  if (S.su && (S.su.d >= SUMMER_DAYS || S.su.last)) { endSummer(); return; }
   if (S.day >= SEASON_DAYS) { endSeason(); return; }
-  S.weather = S.fc && S.fc.length ? S.fc.shift() : genWeather(S.day, w, scWarm());
+  S.weather = S.fc && S.fc.length ? S.fc.shift() : S.su ? genSummerWeather(w) : genWeather(S.day, w, scWarm());
   startDay();
   notify('day', { profit: inc - exp, vis: t.vis });
 }
@@ -552,10 +563,10 @@ function endDay() {
 /* Stále denné náklady: platia sa, aj keď nikto nepríde. Zatvorená lanovka stojí tretinu. */
 function fixedCosts() {
   let lifts = 0, buildings = 0;
-  for (const l of S.lifts) lifts += liftT(l).upkeep * (l.open ? 1 : 0.3);
+  for (const l of S.lifts) if (!suIdle(l)) lifts += liftT(l).upkeep * (l.open ? 1 : 0.3) * (S.su ? SU.lift : 1);
   lifts = Math.round(lifts * maintLevel().cost * evMod('liftCost') * (1 - 0.015 * crew('vlekar') - 0.025 * crew('strojnik')));
   for (const b of S.buildings) buildings += bUpkeep(b);
-  const pistes = Math.round(ECON.pisteUpkeep * RS.total * (1 - 0.04 * crew('ratrak')));
+  const pistes = Math.round((S.su ? SU.piste : ECON.pisteUpkeep) * RS.total * (1 - 0.04 * crew('ratrak')));
   const staff = staffPay();
   return { lifts, buildings, admin: ECON.admin, pistes, staff, sum: lifts + buildings + ECON.admin + pistes + staff };
 }
@@ -569,11 +580,8 @@ function endSeason() {
   S.tot = { inc: 0, exp: 0, vis: 0, build: 0 };
   S.season++; S.day = 0;
   evSeasonEnd();
-  S.snow = 44 + Math.random() * 14;
-  S.art.fill(0);
-  S.weather = genWeather(0, null, scWarm());
-  S.fc = null;
-  startDay();
+  sum.block = summerBlock();
+  if (sum.block) { startWinter(); startDay(); } else startSummer();       // hráč sa v okne po sezóne rozhodne, či leto otvorí
   notify('season', sum);
 }
 
@@ -594,6 +602,8 @@ const GOALS = [
   { id: 'g13', t: 'Usporiadaj preteky o pohár doliny', r: 4000, ok: () => !!S.ev.race },
   { id: 'g16', t: 'Obsaď všetkých päť miest v tíme', r: 5000, ok: () => Object.keys(S.team.who).length >= 5 },
   { id: 'g17', t: 'Kúp konkurenčné stredisko', r: 25000, ok: () => !!(S.rival && S.rival.own) },
+  { id: 'g18', t: 'Privítaj v lete 100 hostí za deň', r: 5000, ok: () => !!S.su && S.today.vis >= 100 },
+  { id: 'g19', t: 'Postav všetky tri letné stavby', r: 8000, ok: () => ['bikepark', 'vyhliadka', 'lanpark'].every(k => S.buildings.some(b => b.type === k)) },
   { id: 'g14', t: 'Rozhodni 20 udalostí v stredisku', r: 5000, ok: () => S.ev.n >= 20 },
   { id: 'g10', t: 'Maj v pokladni 500 000 € a žiadny úver', r: 0, ok: () => S.money >= 500000 && S.loan === 0 }
 ];
@@ -636,6 +646,7 @@ function depart(s) {
 }
 
 function spawn(bus) {
+  if (S.su) { spawnSummer(bus); return; }
   const kid = bus && bus.kids, r = kid ? 0.1 + Math.random() * 0.35 : Math.random();
   const s = {
     x: BASE.x + 0.5 + (Math.random() - 0.5) * 4, y: BASE.y - 0.4, st: 'walk',
@@ -680,6 +691,7 @@ function atNode(s, id) {
   if (done && id !== 0 && Math.hypot(p.x - BASE_PT.x, p.y - BASE_PT.y) < BASE_REACH) id = 0;
   if (done) { goHome(s, id); return; }
   if (tryEat(s, p.x, p.y, 'node', id)) return;
+  if (s.k && tryFun(s, p.x, p.y, 'node', id)) return;
   let ls = nodeLifts(id);
   if (s.avoid) { const o = ls.filter(l => l.id !== s.avoid); if (o.length) ls = o; }
   if (!ls.length) {
@@ -721,6 +733,7 @@ function atNodeNear(s) {
 
 function atTop(s, l) {
   mood(s, 'lift', liftComfort(l));
+  if (s.k) { summerTop(s, l); if (tryFun(s, l.x2 + 0.5, l.y2 + 0.5, 'top', l.id)) return; }
   if (!s.leave && tryEat(s, l.x2 + 0.5, l.y2 + 0.5, 'top', l.id)) return;
   chooseRoute(s, l);
 }
@@ -732,7 +745,7 @@ function chooseRoute(s, l) {
   if (s.leave || S.clock >= liftCloseT() - 10) pick = rs.find(r => r.to === 0) || null;
   if (!pick) {
     const ws = rs.map(r => {
-      let w = routeScore(s.skill, r);
+      let w = routeScore(s, r);
       if (s.hunger > 0.55 && nodeFood.get(r.to)) w *= 3;
       else if (r.to === 0) w *= 0.6;
       else {
@@ -821,6 +834,9 @@ function arrived(s) {
     case 'eat':
       s.st = 'eat'; s.t = BUILDINGS[s.arg.type].eatTime * (0.8 + Math.random() * 0.4);
       return;
+    case 'fun':
+      s.st = 'fun'; s.t = BUILDINGS[s.arg.type].funTime * (0.8 + Math.random() * 0.4);
+      return;
     case 'node': atNode(s, s.arg); return;
     default: depart(s);
   }
@@ -837,7 +853,8 @@ function retarget(s) {
 }
 
 function finishRun(s) {
-  if (s.len > 0) {
+  if (s.len > 0 && s.k) summerRun(s);
+  else if (s.len > 0) {
     const avg = s.val / s.len, q = s.q / s.len;
     /* Dlhšia a vhodnejšia zjazdovka poteší viac, opakovanie postupne omrzí, nová trasa je bonus. */
     const base = (0.6 + 2.2 * avg) * Math.pow(Math.min(s.len, 30) / 10, 0.8) / (1 + s.runs * 0.1), gq = 0.6 + 0.4 * RS.groomQ;
@@ -862,7 +879,7 @@ function finishRun(s) {
 }
 
 function skiUpdate(s, dt) {
-  let budget = dt * SKI_SPEED[s.skill], guard = 0;
+  let budget = dt * (s.k ? SU_SPEED[s.k] : SKI_SPEED[s.skill]), guard = 0;
   heatUse[s.cur] += dt;
   while (budget > 1e-6 && guard++ < 12) {
     if (s.nxt < 0) {
@@ -872,7 +889,7 @@ function skiUpdate(s, dt) {
         continue;
       }
       if (f[s.cur] === 0) { finishRun(s); return; }
-      const cx = s.cur % W, cy = (s.cur - cx) / W, ec = elev[s.cur], fc = f[s.cur], v = VAL[s.skill];
+      const cx = s.cur % W, cy = (s.cur - cx) / W, ec = elev[s.cur], fc = f[s.cur], v = guestVal(s);
       let pick = -1, tot = 0;
       for (const [dx, dy] of NB) {
         const nx = cx + dx, ny = cy + dy;
@@ -890,9 +907,9 @@ function skiUpdate(s, dt) {
       }
       s.nxt = pick; s.p = 0;
       s.seg = (pick % W !== cx && Math.floor(pick / W) !== cy) ? 1.414 : 1;
-      if (diff[pick] === 2 && s.skill === 0) s.seg *= 1.8;
+      if (diff[pick] === 2 && s.skill === 0 && !s.k) s.seg *= 1.8;
       s.val += v[diff[pick]]; s.len++; s.tr.push(pick);
-      s.q += clamp((snowDepth(pick) - 10) / 25, 0.25, 1);
+      s.q += S.su ? 1 : clamp((snowDepth(pick) - 10) / 25, 0.25, 1);
     }
     const step = Math.min(budget, (1 - s.p) * s.seg);
     s.p += step / s.seg; budget -= step;
@@ -900,7 +917,7 @@ function skiUpdate(s, dt) {
   }
   const a = s.cur, b = s.nxt < 0 ? s.cur : s.nxt;
   const ax = a % W + 0.5, ay = Math.floor(a / W) + 0.5, bx = b % W + 0.5, by = Math.floor(b / W) + 0.5;
-  const carve = Math.sin(s.ph + (s.len + s.p) * 2.3) * 0.2;
+  const carve = Math.sin(s.ph + (s.len + s.p) * 2.3) * (s.k && s.k !== 'bic' ? 0.08 : 0.2);
   const dx = bx - ax, dy = by - ay, dl = Math.hypot(dx, dy) || 1;
   s.x = ax + dx * s.p - dy / dl * carve;
   s.y = ay + dy * s.p + dx / dl * carve;
@@ -950,6 +967,10 @@ function updateSkier(s, dt) {
     case 'eat':
       s.t -= dt;
       if (s.t <= 0) doneEating(s);
+      break;
+    case 'fun':
+      s.t -= dt;
+      if (s.t <= 0) doneFun(s);
       break;
   }
 }
@@ -1094,7 +1115,7 @@ function removeLift(l) {
 function removeBuilding(b) {
   S.buildings = S.buildings.filter(o => o !== b);
   for (const s of skiers) {
-    if (s.arg === b && (s.st === 'eat' || (s.st === 'walk' && s.then === 'eat'))) resumeAfterFood(s);
+    if (s.arg === b && (s.st === 'eat' || s.st === 'fun' || (s.st === 'walk' && (s.then === 'eat' || s.then === 'fun')))) resumeAfterFood(s);
   }
   const back = Math.round(BUILDINGS[b.type].cost * 0.3);
   S.money += back;
@@ -1132,7 +1153,7 @@ function upgradeLift(l, k) {
   const c = upCheck(l, k);
   if (!c.ok) return false;
   const d = evDay();
-  l.work = { k, s: S.season, from: d + 1, done: d + 1 + LIFT_UPS[l.type][k].days };
+  l.work = { k, s: S.su ? S.season - 1 : S.season, from: d + 1, done: d + 1 + LIFT_UPS[l.type][k].days };
   l.cost = (l.cost || 0) + c.cost;
   spend(c.cost);
   undoPush({ k: 'up', l, key: k, c: c.cost });
@@ -1216,7 +1237,7 @@ function newGame(sd, sc) {
 function adopt(d) {
   S = d;
   if (S.maint == null) S.maint = 1;
-  if (!S.ev) S.ev = Object.assign(blankEvents(), { next: (S.season - 1) * SEASON_DAYS + S.day + 1 });     // hra uložená pred udalosťami
+  if (!S.ev) S.ev = Object.assign(blankEvents(), { next: evDay() + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
   if (S.vil == null) { S.vil = vilCatch(); S.vilNext = 0; }
   genWorld(S.seed);
