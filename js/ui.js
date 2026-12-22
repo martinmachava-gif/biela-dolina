@@ -33,10 +33,7 @@ function logMsg(text) {
   panelDirty = true;
 }
 
-/* Čo pri ktorom hlásení zaznie. */
-const NOTIFY_SND = { built: 'build', goal: 'good', break: 'warn', nonight: 'warn', debt: 'warn', gameover: 'warn', season: 'good', night: 'day', day: 'day', event: 'event' };
 notify = (kind, p) => {
-  if (NOTIFY_SND[kind]) sfx(NOTIFY_SND[kind]);
   if (kind === 'event') { showEvent(p); return; }
   if (kind === 'evresult') { toast(p.text, p.good > 0 ? 'good' : p.good < 0 ? 'warn' : ''); logMsg(p.text); return; }
   if (kind === 'warn') toast(p, 'warn');
@@ -1015,7 +1012,6 @@ function pickEvent(k) {
   if (!r) return;
   const dr = Math.round((S.rep - rep) * 10) / 10, dm = Math.round(S.money - m);
   logMsg(r.t + ': ' + r.res);
-  sfx(dr < -1 ? 'warn' : 'good');
   updateHud();
   showModal(`<p class="eyebrow">${esc(r.o)}</p>
     <h2 id="modal-title">${esc(r.t)}</h2>

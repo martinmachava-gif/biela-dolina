@@ -9,7 +9,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
 - **Udalosti:** výpadok prúdu, lavínové nebezpečenstvo, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
-- **Zvuky** vetra, lanoviek, lyží, vravy a zvona, vytvorené priamo v prehliadači.
+- **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
 - **Večerné lyžovanie** na osvetlených zjazdovkách.
 - **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
 - **Technika:** zariadenia majú skutočné predlohy s názvami, parametrami a opisom fungovania.
@@ -40,8 +40,19 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/world.js` | mapa, terén, počasie, definície lanoviek a budov |
 | `js/sim.js` | simulácia hostí, radov, ekonomiky a dňa |
 | `js/events.js` | udalosti, možnosti a ich následky |
-| `js/audio.js` | zvuky |
+| `js/audio.js`, `zvuk/` | prehrávanie zvukov a nahrávky |
 | `js/tech.js` | skutočné názvy a údaje o technike |
 | `js/render.js` | 2D kreslenie a podklad pre 3D |
 | `js/render3d.js` | 3D scéna |
 | `js/ui.js` | panely, karty a ovládanie |
+
+## Zdroj zvukov
+
+Nahrávky v priečinku `zvuk/` sú voľné dielo. Pochádzajú od National Park Service (USA) a pre hru sú skrátené a upravené.
+
+| Súbor | Pôvodná nahrávka |
+| --- | --- |
+| `vietor.mp3` | [Lower Geyser Basin (Strong Wind)](https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm), Yellowstone, NPS / Peter Comley |
+| `fujavica.mp3` | tá istá nahrávka spolu s [Wind on Peale Island](https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm), Yellowstone, NPS & MSU Acoustic Atlas / Jennifer Jerrett |
+| `dazd.mp3` | [Rain](https://www.nps.gov/subjects/sound/sounds-rain.htm), Devils Postpile, NPS |
+| `ratrak.mp3` | [Rotary Snowplow](https://www.nps.gov/subjects/sound/sounds-snowplow.htm), NPS |
