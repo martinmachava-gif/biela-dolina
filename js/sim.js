@@ -496,6 +496,7 @@ function endDay() {
   if (fx.staff) addExp('staff', fx.staff);
   teamEvening();
   rivalEvening();
+  villageEvening();
   if (fx.pistes) addExp('pistes', fx.pistes);
   if (S.loan > 0) addExp('interest', Math.round(S.loan * ECON.loanRate));
   if (S.money < 0) addExp('interest', Math.round(-S.money * ECON.overdraftRate));
@@ -1217,6 +1218,7 @@ function adopt(d) {
   if (S.maint == null) S.maint = 1;
   if (!S.ev) S.ev = Object.assign(blankEvents(), { next: (S.season - 1) * SEASON_DAYS + S.day + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
+  if (S.vil == null) { S.vil = vilCatch(); S.vilNext = 0; }
   genWorld(S.seed);
   rebuildTileObj();
   startDay();

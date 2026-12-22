@@ -92,6 +92,7 @@ function cleanSave(raw) {
     if (isObj(src.pool) && Array.isArray(src.pool[r])) M.pool[r] = src.pool[r].map(cleanPerson).filter(Boolean).slice(0, 3);
   }
   d.team = M;
+  if (d.vil != null) { d.vil = isNum(d.vil) ? clamp(Math.floor(d.vil), 0, VGROW.length) : 0; d.vilNext = isNum(d.vilNext) ? d.vilNext : 0; }
   if (d.rival != null) {
     const R = isObj(d.rival) ? d.rival : {}, num = (k, a, b, z) => (isNum(R[k]) ? clamp(R[k], a, b) : z);
     d.rival = { size: num('size', 0, 100, 45), rep: num('rep', 0, 100, 60), cut: num('cut', 0, 1e6, 0), camp: num('camp', 0, 1e6, 0), loyal: num('loyal', 0, 1e6, 0),

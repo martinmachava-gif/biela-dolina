@@ -273,6 +273,55 @@ if (MODE3D) (() => {
     m.box('#5a3a2a', 0.1, 0.2, 0.012, 0, 0.1, 0.634);
     return (models.church = { body: m.geo(), win: wm.geo(), smoke: [] });
   }
+  /* Stavby, ktoré v dedine pribúdajú s reputáciou (VGROW). lamp sú svetlá, ktoré sa večer rozsvietia. */
+  function growModel(g) {
+    if (g.k === 'dom') return villageModel(...g.m);
+    const key = 'g' + g.k;
+    if (models[key]) return models[key];
+    const m = new Mdl(), wm = new Mdl(), lm = new Mdl(), smoke = [];
+    if (g.k === 'penzion') {
+      const w = 0.98, h = 0.6, d = 0.62;
+      m.box('#8e8478', w + 0.02, 0.5, d + 0.02, 0, -0.24, 0);
+      m.box('#f4ecdc', w, 0.3, d, 0, 0.15, 0); m.box('#8a5a3a', w, 0.3, d, 0, 0.45, 0);
+      m.prism('#4b3024', w + 0.14, 0.34, d + 0.14, 0, h, 0); m.prism(SNOW, (w + 0.14) * 0.9, 0.31, d + 0.09, 0, h + 0.045, 0);
+      for (const y of [0.17, 0.45]) for (const x of [-0.34, 0, 0.34]) {
+        if (y < 0.2 && !x) continue;
+        wm.box(0, 0.15, 0.14, 0.012, x, y, d / 2 + 0.004); frame(m, 0.15, 0.14, x, y, d / 2 + 0.008, '#ffffff', 0);
+      }
+      for (const sx of [-1, 1]) for (const y of [0.17, 0.45]) { wm.box(0, 0.012, 0.14, 0.16, sx * (w / 2 + 0.004), y, 0); frame(m, 0.16, 0.14, sx * (w / 2 + 0.008), y, 0, '#ffffff', sx); }
+      m.box('#6b4329', w, 0.02, 0.12, 0, 0.31, d / 2 + 0.06); m.box('#6b4329', w, 0.07, 0.014, 0, 0.36, d / 2 + 0.115); m.box(SNOW, w, 0.014, 0.03, 0, 0.402, d / 2 + 0.115);   // balkón
+      for (const x of [-0.34, 0.34]) m.box('#d93a2b', 0.18, 0.03, 0.03, x, 0.335, d / 2 + 0.135);                             // muškáty v truhlíkoch
+      m.box('#5a3a2a', 0.14, 0.23, 0.012, 0, 0.115, d / 2 + 0.004);
+      for (const sx of [-1, 1]) icicles(m, sx * (w / 2 + 0.06), h, 0, d, 70 + sx);
+      chimney(m, 0.26, h + 0.14, -0.1, smoke);
+      lm.box(0, 0.03, 0.035, 0.03, 0.12, 0.24, d / 2 + 0.03);
+    } else if (g.k === 'obchod') {
+      house(m, null, 0.8, 0.36, 0.52, '#e8eef5', '#2f6fd0');
+      wm.box(0, 0.24, 0.17, 0.012, -0.22, 0.14, 0.264); wm.box(0, 0.16, 0.17, 0.012, 0.26, 0.14, 0.264);                    // výklady
+      frame(m, 0.24, 0.17, -0.22, 0.14, 0.268, '#34404f', 0); frame(m, 0.16, 0.17, 0.26, 0.14, 0.268, '#34404f', 0);
+      m.box('#34404f', 0.12, 0.23, 0.012, 0.07, 0.115, 0.264);
+      for (let q = 0; q < 6; q++) m.box(q % 2 ? '#ffffff' : '#2f6fd0', 0.12, 0.012, 0.13, -0.3 + q * 0.12, 0.27, 0.31, 0, 0.4);      // markíza
+      m.box('#ffc41a', 0.42, 0.09, 0.02, 0, 0.42, 0.275);
+      m.box('#1d2530', 0.3, 0.012, 0.01, 0, 0.43, 0.288, 0, 0, 0.16); m.box('#1d2530', 0.3, 0.012, 0.01, 0, 0.43, 0.288, 0, 0, -0.16);     // prekrížené lyže na štíte
+      lm.box(0, 0.4, 0.012, 0.02, 0, 0.475, 0.285);
+    } else if (g.k === 'hasici') {
+      house(m, null, 0.9, 0.4, 0.56, '#f1e9da', '#a3362e');
+      for (const x of [-0.21, 0.21]) { m.box('#c9302a', 0.32, 0.29, 0.014, x, 0.145, 0.284); for (const y of [0.09, 0.17]) m.box('#a52722', 0.32, 0.01, 0.018, x, y, 0.285); wm.box(0, 0.24, 0.05, 0.012, x, 0.235, 0.292); }
+      m.box('#8e8478', 0.24, 0.5, 0.24, 0.58, -0.24, -0.12); m.box('#f1e9da', 0.22, 0.86, 0.22, 0.58, 0.43, -0.12);         // veža na sušenie hadíc
+      m.pyr('#a3362e', 0.2, 0.22, 0.58, 0.86, -0.12); m.pyr(SNOW, 0.14, 0.16, 0.58, 0.94, -0.12);
+      wm.box(0, 0.09, 0.12, 0.012, 0.58, 0.68, -0.006);
+      lm.sph(0, 0.025, 0, 0.35, 0.3);
+    } else {                                                                     // ozdobený strom s lavičkami
+      m.cyl('#5a4030', 0.045, 0.2, 0, 0.08, 0);
+      m.cyl('#7d8794', 0.17, 0.05, 0, 0.02, 0);
+      for (let q = 0; q < 5; q++) { const r = 0.36 - q * 0.066, y = 0.14 + q * 0.19; m.cone('#24523c', r, 0.3, 0, y, 0); m.cone(SNOW, r * 0.5, 0.13, 0, y + 0.175, 0); }
+      const LIGHT = 26;
+      for (let q = 0; q < LIGHT; q++) { const f = q / LIGHT, a = f * 25, r = 0.355 * (1 - f) + 0.02; lm.sph(0, 0.016, Math.cos(a) * r, 0.16 + f * 0.88, Math.sin(a) * r); }
+      lm.box(0, 0.09, 0.09, 0.02, 0, 1.24, 0, 0, 0, Math.PI / 4); lm.box(0, 0.09, 0.09, 0.02, 0, 1.24, 0);
+      for (const sx of [-1, 1]) { m.box('#8a5a3a', 0.07, 0.014, 0.26, sx * 0.55, 0.075, 0.05); m.box('#39424f', 0.05, 0.07, 0.02, sx * 0.55, 0.035, -0.04); m.box('#39424f', 0.05, 0.07, 0.02, sx * 0.55, 0.035, 0.14); }
+    }
+    return (models[key] = { body: m.geo(), win: wm.p.length ? wm.geo() : null, lamp: lm.geo(), smoke });
+  }
   function stationModel(type) {
     const key = 'st' + type;
     if (models[key]) return models[key];
@@ -1085,7 +1134,12 @@ if (MODE3D) (() => {
     const snowy = S.snow > 18 ? 1 : 0;
     rocks.geometry = rockGeos[S.snow > 8 ? 1 : 0];
     /* stromy a skaly */
-    const tl = R3.outerTrees.slice();
+    const grown = VGROW.slice(0, vilNow()), tl = [];
+    for (let i = 0; i < R3.outerTrees.length; i += 4) {                          // pre nové domy sa kúsok lesa vyrúbe
+      const x = R3.outerTrees[i], z = R3.outerTrees[i + 2];
+      if (z > H && z < H + 5 && grown.some(g => Math.abs(x - g.x) < 1 && z > g.z - 0.8 && z < g.z + 1.7)) continue;
+      tl.push(x, R3.outerTrees[i + 1], z, R3.outerTrees[i + 3]);
+    }
     for (let i = 0; i < inst.trees.length; i += 3) tl.push(inst.trees[i], hW(inst.trees[i], inst.trees[i + 1]), inst.trees[i + 1], inst.trees[i + 2] * 1.05);
     buildTrees(tl, treeGeos[snowy]);
     let n = 0;
@@ -1138,6 +1192,13 @@ if (MODE3D) (() => {
     R3.needCast = true;
     for (const [x, y, w, h, wall, roof, ch] of VILLAGE) place(villageModel(w, h, wall, roof, ch), x, y - 0.3, 0);
     place(churchModel(), CHURCH[0], CHURCH[1] - 0.55, 0);
+    for (const g of grown) {
+      const M = growModel(g), y = place(M, g.x, g.z, 0);
+      if (!M.lamp) continue;
+      const lm = new T.Mesh(M.lamp, matLamp);
+      lm.position.set(g.x, y, g.z); gStatic.add(lm);
+      R3.lamps.push([g.x, y + (g.k === 'strom' ? 0.6 : 0.3), g.z + 0.4]);
+    }
     const lamp = models.lamp || (models.lamp = (() => { const m = new Mdl(); m.cyl('#2a3442', 0.012, 0.46, 0, 0.23, 0); m.box('#2a3442', 0.1, 0.012, 0.012, 0.045, 0.46, 0); const l = new Mdl(); l.box(0, 0.05, 0.02, 0.03, 0.08, 0.45, 0); return { body: m.geo(), lampGeo: l.geo() }; })());
     for (const x of LAMPS) {
       const y = hW(x, 29.15);
@@ -1162,6 +1223,7 @@ if (MODE3D) (() => {
     }
     for (const l of S.lifts) buildLift(l);
     R3.tour = groomTour();
+    R3.patrol = patrolRoute();
     /* parkovacie miesta */
     R3.slots = carSlots.map(q => [(q[0] + q[2] / 2) / GS, (q[1] + q[3] / 2) / GS, q[4]]);
     n = 0;
@@ -1333,7 +1395,7 @@ if (MODE3D) (() => {
       if (keys.KeyF) cam.dist *= Math.exp(dt * 1.5);
     }
     const f = R3.follow;
-    if (f && f._on && skiers.includes(f)) { cam.tx = f._wx; cam.tz = f._wz; } else R3.follow = null;
+    if (f && f._on && (f.role || skiers.includes(f))) { cam.tx = f._wx; cam.tz = f._wz; } else R3.follow = null;
     clampCam();
     const a = Math.min(1, dt * 9);
     for (const k of ['tx', 'tz', 'yaw', 'pitch', 'dist']) camNow[k] += (cam[k] - camNow[k]) * a;
@@ -1610,9 +1672,171 @@ if (MODE3D) (() => {
     for (const m of [skBody, skGear, skHelm, skPant]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (n && m.instanceColor) m.instanceColor.needsUpdate = true; }
     /* značka nad vybraným hosťom */
     const g = sel && sel.k === 'g' ? sel.o : null;
-    marker.visible = !!(g && (g._on || (g.st === 'ride' && g.lift && g.lift.type === 'kabinka')));
-    if (marker.visible) { marker.position.set(g._wx, g._wy + 0.42 + 0.04 * Math.sin(animT * 5), g._wz); marker.rotation.y = animT * 2; }
+    const w = R3.follow && R3.follow.role ? R3.follow : null, mk = w || g;                  // alebo nad sledovaným zamestnancom
+    marker.visible = w ? w._on : !!(g && (g._on || (g.st === 'ride' && g.lift && g.lift.type === 'kabinka')));
+    if (marker.visible) { marker.position.set(mk._wx, mk._wy + 0.42 + 0.04 * Math.sin(animT * 5), mk._wz); marker.rotation.y = animT * 2; }
   }
+
+  /* ---------- Zamestnanci pri práci ---------- */
+
+  /* Postava v rovnošate: telo je jeden model, pravá ruka druhý, aby sa mohla hýbať. */
+  const SUIT = {
+    vlekar: { coat: '#f07f1c', band: '#f3f7b0', pants: '#2b3341', hat: '#2b3341' },
+    strojnik: { coat: '#2f5f9e', band: '#d5dbe4', pants: '#2f5f9e', hat: '#ffc41a', helmet: 1 },
+    ratrak: { coat: '#39424f', band: '#ffc41a', pants: '#262d38', hat: '#c9302a' },
+    zachranar: { coat: '#d3202e', band: '#ffffff', pants: '#20262f', hat: '#ffffff', helmet: 1, ski: 1 },
+    kuchar: { coat: '#fbfbfb', band: '#fbfbfb', pants: '#59636f', hat: '#ffffff', chef: 1 }
+  };
+  function workerModel(r) {
+    const c = SUIT[r], m = new Mdl(), a = new Mdl(), x = new Mdl();
+    const cyl = (o, col, rx, hh, rz, px, py, pz, ax, az) => o.add(G.cyl, col, mat(px, py, pz, rx, hh, rz, ax, 0, az));
+    cyl(m, c.coat, 0.037, 0.078, 0.026, 0, 0.146, 0); cyl(m, c.coat, 0.034, 0.024, 0.026, 0, 0.104, 0);
+    cyl(m, c.band, 0.0375, 0.01, 0.0268, 0, 0.133, 0);                              // reflexný pás
+    cyl(m, c.coat, 0.018, 0.016, 0.018, 0, 0.187, 0.004);
+    cyl(m, c.coat, 0.0125, 0.052, 0.013, -0.043, 0.157, 0.004, -0.1, -0.22); cyl(m, c.coat, 0.0105, 0.05, 0.011, -0.05, 0.115, 0.016, -0.5, -0.05);
+    m.sph('#1d2530', 0.0105, -0.051, 0.09, 0.03);
+    for (const sx of [-1, 1]) { cyl(m, c.pants, 0.0145, 0.086, 0.017, sx * 0.019, 0.063, 0); m.box('#20242c', 0.024, 0.022, 0.044, sx * 0.02, 0.012, 0.006); }
+    m.sph('#e8b999', 0.024, 0, 0.211, 0.006);
+    if (c.chef) { cyl(m, c.hat, 0.024, 0.02, 0.024, 0, 0.234, 0); m.sph(c.hat, 0.032, 0, 0.256, 0, 0.75); m.box('#e9edf3', 0.05, 0.09, 0.006, 0, 0.105, 0.028); }
+    else { m.sph(c.hat, c.helmet ? 0.03 : 0.0275, 0, 0.222, -0.002, 0.9); if (c.helmet) m.box(c.hat, 0.04, 0.006, 0.02, 0, 0.222, 0.026); else m.sph(c.band, 0.009, 0, 0.25, -0.004); }
+    if (r === 'zachranar') {                                                     // biely kríž vpredu aj na chrbte, batoh a lyže
+      for (const s of [-1, 1]) { m.box('#ffffff', 0.008, 0.034, 0.004, 0, 0.16, s * 0.0265); m.box('#ffffff', 0.03, 0.009, 0.004, 0, 0.162, s * 0.0268); }
+      for (const sx of [-1, 1]) m.box('#f4f6f9', 0.018, 0.006, 0.25, sx * 0.022, 0.003, 0.02);
+      /* záchranné sane za hliadkou */
+      x.box('#c9302a', 0.13, 0.035, 0.3, 0, 0.035, -0.42); x.box('#e9b522', 0.1, 0.03, 0.2, 0, 0.064, -0.43); x.box('#ffffff', 0.05, 0.004, 0.014, 0, 0.081, -0.43); x.box('#ffffff', 0.014, 0.004, 0.05, 0, 0.081, -0.43);
+      for (const sx of [-1, 1]) x.tube('#8a93a0', 0.004, sx * 0.05, 0.05, -0.27, sx * 0.03, 0.105, -0.03);
+    }
+    if (r === 'strojnik') { x.box('#c9302a', 0.075, 0.04, 0.04, -0.12, 0.02, 0.05); x.box('#39424f', 0.05, 0.008, 0.008, -0.12, 0.052, 0.05); }        // kufrík s náradím
+    /* pravá ruka visí z ramena dolu, os otáčania je v ramene */
+    cyl(a, c.coat, 0.0125, 0.05, 0.013, 0, -0.022, 0); cyl(a, c.coat, 0.0108, 0.05, 0.011, 0, -0.062, 0.004, -0.15);
+    a.sph(c.chef ? '#e8b999' : '#1d2530', 0.0105, 0, -0.09, 0.008);
+    if (r === 'strojnik') a.box('#aab3c0', 0.008, 0.012, 0.075, 0, -0.092, 0.036);                       // kľúč
+    if (r === 'kuchar') { a.box('#b9c2cf', 0.006, 0.006, 0.07, 0, -0.092, 0.036); a.sph('#b9c2cf', 0.013, 0, -0.095, 0.072, 0.5); }      // naberačka
+    if (r === 'vlekar') a.box('#e3482f', 0.03, 0.03, 0.005, 0, -0.1, 0.012);                                  // terčík
+    return { body: m.geo(), arm: a.geo(), extra: x.p.length ? x.geo() : null };
+  }
+  const gStaff = new T.Group();
+  scene.add(gStaff);
+  R3.staff = {};
+  for (const r in ROLES) {
+    const M = workerModel(r), g = new T.Group(), body = new T.Mesh(M.body, matV), arm = new T.Mesh(M.arm, matV), extra = M.extra ? new T.Mesh(M.extra, matV) : null;
+    arm.position.set(0.045, 0.178, 0.003);
+    g.add(body, arm); if (extra) g.add(extra);
+    for (const o of g.children) o.castShadow = true;
+    g.scale.setScalar(1.12); g.visible = false;
+    gStaff.add(g);
+    R3.staff[r] = { role: r, g, arm, extra, _on: false, _wx: 0, _wy: 0, _wz: 0 };
+  }
+
+  /* Trasa hliadky: hore lanovkou a dolu tou istou cestou, ktorou jazdia hostia. Každý deň je na rade iná lanovka. */
+  function patrolRoute() {
+    const c = S.lifts.filter(l => l._p3 && l._usable && l._routes && l._routes.length);
+    if (!c.length) return null;
+    const l = c[evDay() % c.length], r = l._routes.find(q => q.to === l.id) || l._routes.find(q => q.to === 0) || l._routes[0], f = fields.get(r.to);
+    if (!f) return null;
+    let pts = [[l.x2 + 0.5, l.y2 + 0.5]], t = r.start, guard = 0;
+    pts.push([t % W + 0.5, Math.floor(t / W) + 0.5]);
+    while (f[t] > 0 && guard++ < 400) {
+      const x = t % W, y = Math.floor(t / W);
+      let best = -1, bf = f[t];
+      for (const [dx, dy] of NB) { const n = (y + dy) * W + x + dx; if (inMap(x + dx, y + dy) && openT[n] && f[n] < bf && elev[n] <= elev[t] + EPS) { best = n; bf = f[n]; } }
+      if (best < 0) break;
+      t = best; pts.push([t % W + 0.5, Math.floor(t / W) + 0.5]);
+    }
+    pts.push([l.x1 + 0.5, l.y1 + 0.95]);
+    for (let q = 0; q < 2; q++) {                                                // zaoblenie rohov
+      const o = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; o.push([lerp(a[0], b[0], 0.25), lerp(a[1], b[1], 0.25)], [lerp(a[0], b[0], 0.75), lerp(a[1], b[1], 0.75)]); }
+      o.push(pts[pts.length - 1]); pts = o;
+    }
+    const at = [0];
+    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return { l, pts, at, len: at[at.length - 1] };
+  }
+  const byDay = (list, k) => (list.length ? list[(evDay() + k) % list.length] : null);
+  /* Kde kto práve je: { x, z, yaw, y?, arm, tilt?, roll?, bob?, hide? }. Poloha závisí len od herného času, takže sa nikam neukladá. */
+  function staffSpot(r, t) {
+    const c = S.clock, late = c > liftCloseT() + 20, lifts = S.lifts.filter(l => l._p3);
+    const side = (l, along, off, top) => {                                       // miesto vedľa stanice; off > 0 je strana, kde sa nastupuje
+      const P = l._p3, sg = top ? -1 : 1, x0 = top ? l.x2 + 0.5 : P.ax, z0 = top ? l.y2 + 0.5 : P.az;
+      return { x: x0 + P.ux * along * sg - P.uz * off, z: z0 + P.uz * along * sg + P.ux * off, P };
+    };
+    if (r === 'ratrak') {
+      const g = R3.groomers[0];
+      if (g && g.moving) return { x: g.g.position.x, z: g.g.position.z, yaw: 0, arm: 0, hide: true };        // sedí v kabíne
+      if (late) return null;
+      if (g) return { x: g.hx + 0.36, z: g.hz + 0.2 + 0.07 * Math.sin(c * 0.11), yaw: -Math.PI / 2, arm: -1.5 + 0.35 * Math.sin(t * 5) };      // čistí stroj
+      return { x: BASE_PT.x + 2.1, z: BASE_PT.y + 0.35, yaw: Math.PI, arm: -0.2 };
+    }
+    if (late) return null;
+    if (r === 'vlekar') {
+      const l = byDay(lifts.filter(q => q.open), 0) || byDay(lifts, 0);
+      if (!l) return null;
+      const D = STATION[l.type], p = side(l, D.d / 2 + 0.1, SIDE + 0.26);
+      const busy = l._usable && !(l._broken > 0) && c < liftCloseT();
+      return { x: p.x, z: p.z, yaw: p.P.yaw + Math.PI * 0.72, arm: busy ? -1.9 + 0.45 * Math.sin(t * 3.2) : -0.15 };             // máva hosťom, že môžu nastúpiť
+    }
+    if (r === 'strojnik') {
+      const bad = lifts.find(q => q._broken > 0 || (q.work && q.work.on));
+      const l = bad || byDay(lifts, 1);
+      if (!l) return null;
+      const D = STATION[l.type], walk = bad ? 0 : 0.16 * Math.sin(c * 0.09), p = side(l, walk, -(D.w / 2 + 0.17), !bad);
+      return { x: p.x, z: p.z, yaw: p.P.yaw + (bad ? 1 : -1) * -Math.PI / 2, arm: bad ? -1.3 + 0.6 * Math.abs(Math.sin(t * 6)) : -1.1 + 0.18 * Math.sin(t * 2.4) };
+    }
+    if (r === 'kuchar') {
+      const f = S.buildings.filter(b => BUILDINGS[b.type].cap), b = byDay(f.filter(q => q.type === 'koliba'), 0) || byDay(f, 0);
+      if (!b) return null;
+      const k = b.type === 'koliba', mv = 0.13 * Math.sin(c * 0.07);
+      return { x: b.x + 0.5 + (k ? mv : 0.27), z: b.y + 0.5 + (k ? 0.265 : 0.36), y: k ? seatY(b.x + 0.5, b.y + 0.5) + 0.03 : null, yaw: k ? 0.5 * Math.cos(c * 0.07) : -0.9, arm: -1.25 + 0.3 * Math.sin(t * 4) };
+    }
+    /* horská služba */
+    const R = R3.patrol;
+    if (!R || c >= liftCloseT() + 15 || !S.lifts.includes(R.l)) return null;
+    const P = R.l._p3, up = P.len / liftT(R.l).speed, down = R.len / 1.05, rest = 14, T0 = rest + up + down;
+    let q = (c - DAY_START) % T0;
+    if (q < rest) { const p = side(R.l, -0.25, -(SIDE + 0.35)); return { x: p.x, z: p.z, yaw: Math.PI * 0.1 + 0.4 * Math.sin(c * 0.4), arm: -0.25, sled: true }; }
+    q -= rest;
+    if (q < up) {
+      let d = P.len * q / up;
+      if (R.l.type === 'sedacka') d = clamp((R.l._ph || 0) + Math.round((d - (R.l._ph || 0)) / 1.5) * 1.5, 0, P.len);      // na najbližšej sedačke
+      const x = P.ax + P.ux * d - P.uz * SIDE, z = P.az + P.uz * d + P.ux * SIDE;
+      if (R.l.type === 'kabinka') return { x, z, y: P.yAt(d) - 0.4, yaw: P.yaw, arm: 0, hide: true };
+      return { x, z, y: R.l.type === 'sedacka' ? P.yAt(d) - HANG.sedacka - 0.055 : null, yaw: P.yaw, arm: -0.9 };
+    }
+    const d = (q - up) / down * R.len;
+    let i = 1;
+    while (i < R.at.length - 1 && R.at[i] < d) i++;
+    const a = R.pts[i - 1], b = R.pts[i], f = clamp((d - R.at[i - 1]) / (R.at[i] - R.at[i - 1] || 1), 0, 1), w = d * 5, dir = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    return { x: lerp(a[0], b[0], f) + Math.cos(dir) * Math.sin(w) * 0.05, z: lerp(a[1], b[1], f) - Math.sin(dir) * Math.sin(w) * 0.05, yaw: dir + Math.cos(w) * 0.25, tilt: 0.16, roll: Math.sin(w) * 0.2, arm: -0.7, sled: true };
+  }
+  let staffT = 0;
+  function updateStaff(dt) {
+    if (S.speed > 0 && !modalOpen) staffT += dt;
+    for (const r in R3.staff) {
+      const o = R3.staff[r], p = S.team && S.team.who[r], s = p && !crewAway(p) ? staffSpot(r, staffT) : null;
+      o._on = !!s; o.g.visible = !!s && !s.hide;
+      if (!s) continue;
+      o._wx = s.x; o._wz = s.z; o._wy = s.y == null ? hW(s.x, s.z) + 0.004 : s.y;
+      if (s.hide) continue;
+      o.g.position.set(s.x, o._wy, s.z);
+      o.g.rotation.set(s.tilt || 0, s.yaw, s.roll || 0, 'YXZ');
+      o.arm.rotation.set(s.arm, 0, r === 'vlekar' ? 0.25 : 0.12);
+      if (o.extra) o.extra.visible = r !== 'zachranar' || !!s.sled;
+    }
+  }
+  window.pickStaff3D = function (ev) {
+    const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    let best = null, bd = 18;
+    for (const k in R3.staff) {
+      const o = R3.staff[k];
+      if (!o._on || !o.g.visible) continue;
+      _v.set(o._wx, o._wy + 0.13, o._wz).project(camera);
+      if (_v.z > 1) continue;
+      const d = Math.hypot((_v.x + 1) / 2 * r.width - mx, (1 - _v.y) / 2 * r.height - my);
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  };
 
   function updateGroomers() {
     const tour = R3.tour, work = S.clock > liftCloseT() + 12 && tour.length > 1;
@@ -1685,8 +1909,9 @@ if (MODE3D) (() => {
     updateLifts();
     R3.frame = (R3.frame || 0) + 1; R3.dt = Math.min(0.1, dtR);
     newDayTracks();
-    updateSkiers();
     updateGroomers();
+    updateStaff(dtR);
+    updateSkiers();
     flushTracks();
     updateSpray(dtR);
     if (R3.slots.length && RS) cars.count = Math.min(R3.slots.length, 600, Math.round(R3.slots.length * clamp(skiers.length / Math.max(1, RS.parking), 0, 1)));

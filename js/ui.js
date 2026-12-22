@@ -56,6 +56,8 @@ notify = (kind, p) => {
     toast(msg, 'warn'); logMsg(msg);
   } else if (kind === 'staff' || kind === 'rival') {
     toast(p.t, p.good > 0 ? 'good' : 'warn'); logMsg(p.t);
+  } else if (kind === 'village') {
+    toast(p.t, 'good'); logMsg(p.t); staticDirty = true;
   } else if (kind === 'upgraded') {
     const msg = p.l.name + ': hotové, ' + p.n.toLowerCase() + '.';
     toast(msg, 'good'); logMsg(msg);
@@ -169,6 +171,8 @@ function tileAt(ev) {
 
 /* 3D: klik nástrojom Výber vyberie hosťa, inak stavbu na dlaždici. */
 function selectAt3D(ev) {
+  const w = pickStaff3D(ev);
+  if (w) { selectStaff(w, false); return; }
   const g = pickGuest3D(ev);
   if (g) { selectGuest(g); return; }
   const t = tileAt(ev);
@@ -497,12 +501,28 @@ function guestCard(g) {
     </div>
   </div>`;
 }
+function villageText() {
+  const n = vilNow(), g = VGROW[n];
+  if (!g) return 'plne rozrastená';
+  return S.rep >= g.rep ? 'rastie' : 'porastie pri reputácii ' + g.rep;
+}
 function selectGuest(g) {
   sel = { k: 'g', o: g };
   if (MODE3D) { R3.follow = g; if (g._on) focus3D(g._wx, g._wz, 9); }
   setTab('resort');
   panelDirty = true;
 }
+/* Zamestnanec na mape: kamera ide za ním a v karte Ľudia sa ukáže jeho kartička. */
+function selectStaff(r, fromPanel) {
+  const o = R3.staff[r];
+  if (!o || !o._on) { toast('Teraz má voľno. V práci je od rána do zatvorenia lanoviek.'); return; }
+  sel = null; R3.follow = o;
+  focus3D(o._wx, o._wz, 6);
+  if (fromPanel) { const b = cv.getBoundingClientRect(); if (b.top < 0 || b.bottom > window.innerHeight) cv.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  teamShow = r;
+  setTab('team');
+}
+let teamShow = null;
 function extremeGuest(sign) {
   let best = null;
   for (const k of skiers) if (k.st !== 'gone' && (!best || (k.sat - best.sat) * sign > 0)) best = k;
@@ -708,6 +728,7 @@ function panelResort() {
   <section><h3>Predpoveď</h3>${fc || '<p class="note">Sezóna sa končí, sneh sa topí.</p>'}</section>
   <section><h3>Zázemie</h3>
     <div class="row"><span>Parkovisko</span><span>${st.parking} miest</span></div>
+    <div class="row"><span>Dedina</span><span>${villageText()}</span></div>
     <div class="row"><span>Hotelové lôžka</span><span>${st.hotels * ECON.hotelBeds}</span></div>
     <div class="row"><span>Občerstvenie</span><span>${food ? food + (food === 1 ? ' prevádzka' : food < 5 ? ' prevádzky' : ' prevádzok') : 'žiadne'}</span></div>
     <div class="row"><span>Požičovňa</span><span>${st.rentals ? 'áno' : 'chýba'}</span></div>
@@ -821,7 +842,7 @@ const crewOf = p => p.lv * (p.tr === 'hviezda' ? 1.2 : 1);
 function personCard(r, p) {
   const away = crewAway(p), fair = wageFor(r, p), left = p.away - evDay(), T = trainCost(r, p), low = p.w < fair * 0.97;
   const fire = fireAsk === r;
-  return `<div class="card${p.mo < 35 ? ' alert' : ''}">
+  return `<div class="card${p.mo < 35 ? ' alert' : ''}" data-role="${r}">
     <h4>${esc(ROLES[r].n)}</h4>
     <p class="sub">${esc(p.n)}${p.tr ? ' · ' + TRAITS[p.tr] : ''}</p>
     <div class="row"><span>Úroveň</span><span>${lvDots(p.lv)}</span></div>
@@ -833,6 +854,7 @@ function personCard(r, p) {
     ${away ? `<p class="note">Je na školení, späť ${left === 1 ? 'zajtra' : 'o ' + evDays(left)}. Miesto je dovtedy bez účinku.</p>` : fxRows(r, crewOf(p))}
     ${low ? '<p class="note">Zarába menej, než je pre túto úroveň bežné, a postupne stráca chuť zostať.</p>' : ''}
     <div class="btns">
+      ${MODE3D && !away ? `<button type="button" class="btn" data-act="team-find" data-r="${r}">Ukázať na mape</button>` : ''}
       <button type="button" class="btn" data-act="team-raise" data-r="${r}">Zvýšiť mzdu</button>
       <button type="button" class="btn" data-act="team-bonus" data-r="${r}"${canBonus(p) && S.money >= bonusCost(p) ? '' : ' disabled'}>Odmena ${fmt(bonusCost(p))}</button>
       ${p.lv < 5 && !away ? `<button type="button" class="btn" data-act="team-train" data-r="${r}"${S.money >= T ? '' : ' disabled'}>Školenie ${fmt(T)}</button>` : ''}
@@ -1014,6 +1036,7 @@ function updatePanel() {
   if (panelDirty) {
     panelDirty = false;
     panel.innerHTML = tab === 'resort' ? panelResort() : tab === 'money' ? panelMoney() : tab === 'guests' ? panelGuests() : tab === 'team' ? panelTeam() : panelGoals();
+    if (teamShow && tab === 'team') { const c = panel.querySelector(`[data-role="${teamShow}"]`); if (c) panel.scrollTop += c.getBoundingClientRect().top - panel.getBoundingClientRect().top - 10; teamShow = null; }
   }
   const v = liveVals();
   for (const el of panel.querySelectorAll('[data-live]')) {
@@ -1058,6 +1081,7 @@ function panelAction(act, el) {
       if (hirePerson(r, Number(el.dataset.id))) { toast(S.team.who[r].n + ' nastupuje: ' + ROLES[r].n.toLowerCase() + '.', 'good'); teamOpen = null; }
       break;
     }
+    case 'team-find': selectStaff(el.dataset.r, true); break;
     case 'team-raise': raisePerson(el.dataset.r); break;
     case 'team-bonus': bonusPerson(el.dataset.r); break;
     case 'team-train': {
