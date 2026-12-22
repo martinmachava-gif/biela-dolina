@@ -512,10 +512,22 @@ function drawPistes(c) {
     p.strokeStyle = DIFFC[d]; p.stroke();
   }
   if (!any) return;
-  for (const open of [1, 0]) {
+  /* otvorené, zavreté so snehom (uzávera, neosvetlené večer) a zavreté pre málo snehu */
+  const look = i => (openT[i] ? 0 : snowDepth(i) >= MIN_SNOW ? 1 : 2);
+  for (let k = 0; k < 3; k++) {
     p.beginPath();
-    for (let i = 0; i < N; i++) if (S.piste[i] && openT[i] === open) tile(i % W, (i - i % W) / W);
-    p.fillStyle = open ? '#ffffff' : '#b9aa8d'; p.fill();
+    for (let i = 0; i < N; i++) if (S.piste[i] && look(i) === k) tile(i % W, (i - i % W) / W);
+    p.fillStyle = ['#ffffff', '#e3e9f1', '#b9aa8d'][k]; p.fill();
+  }
+  if (evBlack) {                                     // lavínová uzávera: šikmé oranžové pásy
+    p.save();
+    p.beginPath();
+    for (let i = 0; i < N; i++) if (S.piste[i] && evShut(i)) tile(i % W, (i - i % W) / W);
+    p.clip();
+    p.beginPath();
+    for (let q = -H; q < W; q += 0.5) { p.moveTo(q * s, H * s); p.lineTo((q + H) * s, 0); }
+    p.strokeStyle = 'rgba(238,120,30,0.75)'; p.lineWidth = s * 0.12; p.stroke();
+    p.restore();
   }
   /* vnútorné rohy: zaoblená výplň a oblúk okraja */
   const arcs = [[], [], []];

@@ -8,6 +8,8 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Ekonomika:** cena skipasu, ceny jedla a služieb, údržba lanoviek, úver, sezónne výkyvy návštevnosti.
 - **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
+- **Udalosti:** výpadok prúdu, lavínové nebezpečenstvo, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
+- **Zvuky** vetra, lanoviek, lyží, vravy a zvona, vytvorené priamo v prehliadači.
 - **Večerné lyžovanie** na osvetlených zjazdovkách.
 - **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
 - **Technika:** zariadenia majú skutočné predlohy s názvami, parametrami a opisom fungovania.
@@ -27,7 +29,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 ## Ovládanie
 
 - Myš: ťahanie posúva mapu, koliesko približuje, pravé tlačidlo otáča.
-- Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `Esc` zruší nástroj.
+- Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `M` zvuk, `Esc` zruší nástroj.
 - Dotyk: dva prsty na posun a priblíženie.
 
 ## Štruktúra
@@ -37,6 +39,8 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `index.html`, `style.css` | stránka a vzhľad |
 | `js/world.js` | mapa, terén, počasie, definície lanoviek a budov |
 | `js/sim.js` | simulácia hostí, radov, ekonomiky a dňa |
+| `js/events.js` | udalosti, možnosti a ich následky |
+| `js/audio.js` | zvuky |
 | `js/tech.js` | skutočné názvy a údaje o technike |
 | `js/render.js` | 2D kreslenie a podklad pre 3D |
 | `js/render3d.js` | 3D scéna |

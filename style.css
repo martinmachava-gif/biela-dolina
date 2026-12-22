@@ -126,6 +126,13 @@ h1, h2, h3, p { margin: 0; }
 .speed button:hover { color: var(--snow); background: var(--ink-3); }
 .speed button.on { background: var(--sign); color: var(--sign-ink); }
 
+/* zvuk: vlny znamenajú zapnutý, krížik vypnutý */
+.sound { display: grid; place-items: center; width: 46px; height: 46px; align-self: center; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--snow); padding: 0; }
+.sound:hover { background: var(--ink-3); }
+.sound .cross, .sound[aria-pressed="false"] .waves { display: none; }
+.sound[aria-pressed="false"] { color: var(--mute); }
+.sound[aria-pressed="false"] .cross { display: inline; }
+
 /* ---------- Plocha ---------- */
 
 .stage {
@@ -404,3 +411,16 @@ h1, h2, h3, p { margin: 0; }
 .techlist b { font-family: var(--f-display); font-size: 17px; line-height: 1.1; }
 .techlist span { color: var(--mute); font-size: 12.5px; line-height: 1.25; }
 @media (max-width: 520px) { .techlist { grid-template-columns: 1fr; } }
+
+/* Udalosť: každá možnosť je jedno tlačidlo s cenou vpravo */
+.modal-card:focus { outline: none; }
+.choices { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.choice { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: baseline; text-align: left; padding: 10px 14px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--ink-3); color: var(--snow); }
+.choice:hover:not(:disabled), .choice:focus-visible { border-color: var(--sign); }
+.choice b { font-family: var(--f-display); font-weight: 700; font-size: 20px; line-height: 1.15; }
+.choice .cost { font-family: var(--f-display); font-weight: 700; font-size: 19px; color: var(--sign); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.choice .cost.free { color: var(--mute); font-weight: 500; font-size: 17px; }
+.choice .d { grid-column: 1 / -1; color: var(--mute); font-size: 14.5px; line-height: 1.35; }
+.choice:disabled { opacity: 0.5; cursor: not-allowed; }
+.evrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 3px 0; }
+.evrow span:last-child { color: var(--sign); white-space: nowrap; }

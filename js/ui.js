@@ -33,7 +33,12 @@ function logMsg(text) {
   panelDirty = true;
 }
 
+/* Čo pri ktorom hlásení zaznie. */
+const NOTIFY_SND = { built: 'build', goal: 'good', break: 'warn', nonight: 'warn', debt: 'warn', gameover: 'warn', season: 'good', night: 'day', day: 'day', event: 'event' };
 notify = (kind, p) => {
+  if (NOTIFY_SND[kind]) sfx(NOTIFY_SND[kind]);
+  if (kind === 'event') { showEvent(p); return; }
+  if (kind === 'evresult') { toast(p.text, p.good > 0 ? 'good' : p.good < 0 ? 'warn' : ''); logMsg(p.text); return; }
   if (kind === 'warn') toast(p, 'warn');
   else if (kind === 'info') toast(p);
   else if (kind === 'goal') {
@@ -336,13 +341,14 @@ const OPINIONS = {
   broken: ['Uviazol som na pokazenej lanovke.', -1],
   happy: ['Skvelý deň na svahu!', 1]
 };
-const INC_N = { ticket: 'Skipasy', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel' };
-const EXP_N = { light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Úprava zjazdoviek', admin: 'Ľudia a správa', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
+const INC_N = { ticket: 'Skipasy', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', event: 'Udalosti' };
+const EXP_N = { event: 'Udalosti', light: 'Osvetlenie zjazdoviek', lifts: 'Lanovky', buildings: 'Budovy', pistes: 'Úprava zjazdoviek', admin: 'Ľudia a správa', goods: 'Suroviny do bufetov', repairs: 'Opravy porúch', snow: 'Zasnežovanie', interest: 'Úroky', marketing: 'Reklama' };
 
 function liftStatus(l) {
   if (!l.open) return 'zatvorená';
   if (l._broken > 0) return 'porucha do ' + clockStr(S.clock + l._broken);
   if (nightNow && !l._usable) return 'večer stojí, zjazd nie je osvetlený';
+  if (evBlack && !l._acc && NB.some(([dx, dy]) => inMap(l.x2 + dx, l.y2 + dy) && S.piste[idx(l.x2 + dx, l.y2 + dy)])) return 'zavreté pre lavíny';
   if (!l._routes.length) return 'bez zjazdovky';
   if (!l._usable) return 'zjazd nikam nevedie';
   if (!l._acc) return 'hostia sa k nej nedostanú';
@@ -378,7 +384,7 @@ const adj = (g, stem) => stem + (fem(g) ? 'á' : 'ý');
 const MOOD_N = {
   price: 'Cena skipasu', ride: 'Jazdy na svahu', novel: 'Nové zjazdovky', lift: 'Pohodlie lanoviek', queue: 'Čakanie v radoch', broken: 'Porucha lanovky',
   food: 'Jedlo', foodprice: 'Drahé jedlo', full: 'Plný bufet', hungry: 'Hlad', rental: 'Cena požičovne', school: 'Lekcia lyžovania',
-  nobase: 'Pešo do dediny', nolift: 'Nedalo sa vyviezť hore', night: 'Večerná atmosféra', snow: 'Málo snehu', groom: 'Neupravené zjazdovky'
+  nobase: 'Pešo do dediny', nolift: 'Nedalo sa vyviezť hore', night: 'Večerná atmosféra', snow: 'Málo snehu', groom: 'Neupravené zjazdovky', event: 'Dnešná udalosť'
 };
 function moodWord(g) {
   const v = g.sat;
@@ -486,6 +492,7 @@ function foodCard(b) {
     <h5>Predtým</h5>
     ${y ? `<div class="row"><span>Včera</span><span>${y.n} hostí · ${signed(y.profit)}</span></div>` : '<div class="row"><span>Včera</span><span>ešte nič</span></div>'}
     ${tt ? `<div class="row"><span>Spolu za ${tt.days} ${tt.days === 1 ? 'deň' : tt.days < 5 ? 'dni' : 'dní'}</span><span>${tt.n.toLocaleString('sk-SK')} hostí · ${signed(tt.profit)}</span></div>` : ''}
+    ${b.lock ? `<p class="note"><b>${esc(b.lock)}</b> Otvorí sa sama.</p>` : ''}
     ${b.off ? '<p class="note">Prevádzka je zatvorená. Neobslúži nikoho a platíš za ňu 30 % bežných nákladov.</p>' : ''}
     <div class="btns">
       <button type="button" class="btn" data-act="toggle-b">${b.off ? 'Otvoriť' : 'Zavrieť'}</button>
@@ -610,6 +617,15 @@ function nightSection() {
   </section>`;
 }
 
+/* Účinky udalostí, ktoré ešte len prídu alebo práve bežia. */
+function eventSection() {
+  const d = evDay(), rows = S.ev.mods.filter(m => m.to >= d && m.t && !(m.tc && !evOn(m))).sort((a, b) => a.from - b.from).map(m => {
+    const wait = m.from - d, left = m.to - d + 1;
+    return `<div class="evrow"><span>${esc(m.t)}</span><span>${wait === 1 ? 'zajtra' : wait > 1 ? 'o ' + evDays(wait) : left === 1 ? 'dnes' : left > 30 ? 'do konca sezóny' : 'ešte ' + evDays(left)}</span></div>`;
+  }).join('');
+  return rows ? `<section><h3>Čo sa deje</h3>${rows}</section>` : '';
+}
+
 function panelResort() {
   const st = RS, c = t => S.buildings.filter(b => b.type === t).length;
   const lifts = S.lifts.map(l => `<button type="button" class="liftrow" data-act="sel-lift" data-id="${l.id}">
@@ -622,6 +638,7 @@ function panelResort() {
     return `<div class="row"><span>${dateStr(d)}</span><span>${WEATHER[w.type].n}, ${temp(w.temp)}${w.snowfall ? ', +' + w.snowfall + ' cm' : ''}</span></div>`;
   }).join('');
   return `${selCard()}
+  ${eventSection()}
   <section><h3>Zjazdovky</h3>
     <div class="dots">
       <span><i style="background:var(--blue)"></i>${km(st.by[0])}</span>
@@ -972,11 +989,39 @@ function showWelcome() {
       <li><span><b>Lanovku postavíš dvoma klikmi.</b> Najprv dolná stanica, potom horná. Výkričník na stanici znamená, že od nej nevedie zjazdovka.</span></li>
       <li><span><b>Hostia chcú jesť, požičať si lyže a nečakať v rade.</b> Čo im chýba, nájdeš v karte Hostia.</span></li>
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
+      <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
       <li><span><b>Lanovky sa kazia.</b> V karte Stredisko si vyberieš, koľko dáš na údržbu, a nájdeš tam aj predpoveď počasia na tri dni.</span></li>
     </ol>
     ${MODE3D ? '<p class="note"><b>Kamera:</b> koliesko približuje až k jednotlivým hosťom, pravé tlačidlo myši otáča, s nástrojom Výber mapu posúvaš ťahaním. Fungujú aj klávesy W A S D, Q a E na otáčanie, R a F na priblíženie. Na dotykovej obrazovke použi dva prsty.</p>' : ''}
-    <p class="note">Medzerník pozastaví čas, klávesy 1 až 5 menia rýchlosť (¼× je pomalý chod na pozeranie zblízka, 40× preletí deň za pár sekúnd), Esc zruší nástroj. Hra sa ukladá každé ráno do tohto prehliadača.</p>
+    <p class="note">Medzerník pozastaví čas, klávesy 1 až 5 menia rýchlosť (¼× je pomalý chod na pozeranie zblízka, 40× preletí deň za pár sekúnd), M vypne zvuk, Esc zruší nástroj. Hra sa ukladá každé ráno do tohto prehliadača.</p>
     <div class="btns"><button type="button" class="btn primary" data-m="start">Začať sezónu</button></div>`);
+}
+
+/* Udalosť: hra stojí, kým sa hráč nerozhodne. Tlačidlá ožijú až o chvíľu, aby ich netrafil klik mierený na mapu. */
+let evShownT = 0;
+function showEvent(L) {
+  evShownT = performance.now();
+  showModal(`<p class="eyebrow">Udalosť · ${dateStr(S.day)} · ${clockStr(S.clock)}</p>
+    <h2 id="modal-title">${esc(L.t)}</h2>
+    <p>${esc(L.text)}</p>
+    <div class="choices">${L.opts.map((o, i) => `<button type="button" class="choice" data-m="ev:${i}"${o.c && S.money < o.c ? ' disabled' : ''}>
+      <b>${esc(o.t)}</b><span class="cost${o.c ? '' : ' free'}">${o.c ? fmt(o.c) : 'bez nákladov'}</span><span class="d">${esc(o.d)}${o.c && S.money < o.c ? ' Na toto nemáš dosť peňazí.' : ''}</span></button>`).join('')}</div>
+    <p class="note">V pokladni máš ${fmt(S.money)}, reputácia je ${Math.round(S.rep)}.</p>`);
+  $('modal-card').focus({ preventScroll: true });
+}
+function pickEvent(k) {
+  if (performance.now() - evShownT < 450) return;
+  const rep = S.rep, m = S.money, r = evChoose(k);
+  if (!r) return;
+  const dr = Math.round((S.rep - rep) * 10) / 10, dm = Math.round(S.money - m);
+  logMsg(r.t + ': ' + r.res);
+  sfx(dr < -1 ? 'warn' : 'good');
+  updateHud();
+  showModal(`<p class="eyebrow">${esc(r.o)}</p>
+    <h2 id="modal-title">${esc(r.t)}</h2>
+    <p>${esc(r.res)}</p>
+    ${dm || dr ? `<div>${dm ? `<div class="row"><span>Pokladňa</span><span class="${dm > 0 ? 'pos' : 'neg'}">${signed(dm)}</span></div>` : ''}${dr ? `<div class="row"><span>Reputácia</span><span class="${dr > 0 ? 'pos' : 'neg'}">${(dr > 0 ? '+' : '−') + String(Math.abs(dr)).replace('.', ',')}</span></div>` : ''}</div>` : ''}
+    <div class="btns"><button type="button" class="btn primary" data-m="close">Pokračovať</button></div>`);
 }
 
 function showSeason(p) {
@@ -1064,12 +1109,22 @@ function frame(now) {
   if (terrainDirty) renderTerrain();
   if (staticDirty) drawStatic();
   draw(dtR);
+  sndUpdate(dtR, modalOpen || S.over);
   if (now - hudT > 200) { hudT = now; updateHud(); updatePanel(); }
   requestAnimationFrame(frame);
 }
 
+function showSound() {
+  const b = $('btn-sound');
+  b.setAttribute('aria-pressed', SND.on ? 'true' : 'false');
+  b.title = (SND.on ? 'Vypnúť zvuk' : 'Zapnúť zvuk') + ' (M)';
+}
+
 function bindUi() {
   bindMap();
+  $('modal-card').tabIndex = -1;
+  $('btn-sound').addEventListener('click', () => { sndToggle(); showSound(); });
+  showSound();
   $('speed').addEventListener('click', ev => {
     const b = ev.target.closest('button');
     if (b) setSpeed(Number(b.dataset.speed));
@@ -1098,12 +1153,14 @@ function bindUi() {
     if (!b) return;
     if (b.dataset.m === 'new') { closeModal(); freshGame(); return; }
     if (b.dataset.m === 'tech-index') { showTechIndex(); return; }
+    if (b.dataset.m.startsWith('ev:')) { pickEvent(Number(b.dataset.m.slice(3))); return; }
     if (b.dataset.m.startsWith('tech:')) { showTech(b.dataset.m.slice(5)); return; }
     if (b.dataset.m === 'start') S.intro = false;
     closeModal();
   });
   window.addEventListener('keydown', ev => {
     if (ev.target.closest && ev.target.closest('input,textarea,select')) return;
+    if ((ev.key === 'm' || ev.key === 'M') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { sndToggle(); showSound(); return; }
     if (modalOpen) return;
     if (ev.code === 'Space') { ev.preventDefault(); setSpeed(S.speed > 0 ? 0 : lastSpeed); }
     else if (ev.key === 'Escape') cancelTool();
