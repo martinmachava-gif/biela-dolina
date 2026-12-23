@@ -2785,7 +2785,7 @@ if (MODE3D) (() => {
   }
 
   function updateOverlay() {
-    const key = [tool.kind, tool.type, hover && hover.x, hover && hover.y, liftStart && liftStart.x, liftStart && liftStart.y, sel && sel.k, sel && (sel.k === 'g' ? 0 : sel.o.id || sel.o.x), sel && sel.k !== 'g' && sel.o.y, inst.ver, modalOpen, mapLayer, mapLayer ? Math.floor(animT * 2) : 0, S.av.load].join('|');
+    const key = [tool.kind, tool.type, hover && hover.x, hover && hover.y, liftStart && liftStart.x, liftStart && liftStart.y, sel && sel.k, sel && (sel.k === 'g' ? 0 : sel.o.id || sel.o.x), sel && sel.k !== 'g' && sel.o.y, inst.ver, modalOpen, mapLayer, mapLayer ? Math.floor(animT * 2) : 0, S.av.load, S.snow, S.buildings.length].join('|');
     if (key !== R3.overKey) {
       R3.overKey = key;
       R3.label = null;

@@ -851,6 +851,30 @@ function drawAvSrc(c, s) {
     c.fillStyle = col; c.fill(); c.stroke();
   }
 }
+/* Výhľad snehu: diely, ktoré sa zavrú, červene šrafované; miesta pre snežné delo s dosahom. */
+function drawSnowWarn(c, s) {
+  const q = snState();
+  if (!q) return;
+  c.save();
+  c.beginPath();
+  for (const i of q.need) c.rect((i % W) * s, Math.floor(i / W) * s, s, s);
+  c.fillStyle = 'rgba(226,40,60,.35)'; c.fill();
+  c.clip();
+  c.beginPath();
+  for (const i of q.need) { const x = i % W * s, y = Math.floor(i / W) * s; for (let k = 0.5; k < 2; k += 0.5) { c.moveTo(x + k * s, y); c.lineTo(x + (k - 1) * s, y + s); } }
+  c.strokeStyle = 'rgba(190,20,45,.95)'; c.lineWidth = s * 0.08; c.stroke();
+  c.restore();
+  const R = BUILDINGS.delo.radius;
+  q.spots.forEach((p, n) => {
+    const x = (p.x + 0.5) * s, y = (p.y + 0.5) * s;
+    for (const [col, lw] of [['rgba(14,26,43,.9)', 0.16], ['#ffc41a', 0.09]]) {
+      c.strokeStyle = col; c.lineWidth = Math.max(1.5, s * lw);
+      c.setLineDash([]); c.beginPath(); c.arc(x, y, s * 0.42, 0, 6.3); c.moveTo(x - s * 0.22, y); c.lineTo(x + s * 0.22, y); c.moveTo(x, y - s * 0.22); c.lineTo(x, y + s * 0.22); c.stroke();
+      if (!n) { c.setLineDash([s * 0.3, s * 0.22]); c.beginPath(); c.arc(x, y, R * s, 0, 6.3); c.stroke(); }
+    }
+    c.setLineDash([]);
+  });
+}
 function drawCover(c, s, type, ex) {
   coverMask(type, coverA, null, ex);
   const col = COVER_C[type], R = BUILDINGS[type].radius;
@@ -871,6 +895,7 @@ function drawOverlay(c, s, lab, ghost) {
     const bt = tool.kind === 'build' && BUILDINGS[tool.type].radius ? tool.type : tool.kind === 'select' && sel && sel.k === 'b' && BUILDINGS[sel.o.type].radius ? sel.o.type : null;
     if (bt) drawCover(c, s, bt, tool.kind === 'build' && hover && !tileObj[idx(hover.x, hover.y)] ? hover : null);
     if (!S.su && (bt === 'zabrana' || mapLayer === 'aval')) drawAvSrc(c, s);
+    if (!S.su && (tool.kind === 'build' && tool.type === 'delo' || mapLayer === 'snow')) drawSnowWarn(c, s);
   }
   /* náročnosť terénu pri kreslení zjazdoviek */
   if (tool.kind === 'piste') {

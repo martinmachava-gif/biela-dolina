@@ -484,28 +484,32 @@ function startNight() {
   notify('night', n);
 }
 
-/* Noc: sneženie, odmäk, snežné delá. */
-function snowNight(w) {
-  S.snow += w.snowfall;
-  if (w.temp > 0) S.snow -= w.temp * 2 + (w.type === 'rain' ? 6 : 0);
-  S.snow = clamp(S.snow - 0.6 - S.snow * 0.022, 0, 220);     // sneh sadá
-  if (w.temp > 0) for (let i = 0; i < N; i++) if (S.art[i] > 0) S.art[i] = Math.max(0, Math.round((S.art[i] - w.temp * 0.9) * 10) / 10);
+/* Noc: sneženie, odmäk, snežné delá. st = { snow, art }, vráti počet diel, ktoré snežili. Rovnaký výpočet používa výhľad snehu. */
+function snowRoll(st, w, buildings) {
+  st.snow += w.snowfall;
+  if (w.temp > 0) st.snow -= w.temp * 2 + (w.type === 'rain' ? 6 : 0);
+  st.snow = clamp(st.snow - 0.6 - st.snow * 0.022, 0, 220);     // sneh sadá
+  if (w.temp > 0) for (let i = 0; i < N; i++) if (st.art[i] > 0) st.art[i] = Math.max(0, Math.round((st.art[i] - w.temp * 0.9) * 10) / 10);
   let cannonsOn = 0;
   if (cannonYield(w.temp) > 0) {
     const add = cannonYield(w.temp), R = BUILDINGS.delo.radius;
-    for (const b of S.buildings) {
+    for (const b of buildings) {
       if (b.type !== 'delo') continue;
       let active = false;
       for (let y = Math.max(0, b.y - 3); y <= Math.min(H - 1, b.y + 3); y++) for (let x = Math.max(0, b.x - 3); x <= Math.min(W - 1, b.x + 3); x++) {
         const i = idx(x, y);
-        if (!S.piste[i] || Math.hypot(x - b.x, y - b.y) > R || snowDepth(i) >= 55) continue;
-        S.art[i] = Math.round((S.art[i] + add) * 10) / 10;
+        if (!S.piste[i] || Math.hypot(x - b.x, y - b.y) > R || st.snow * (0.35 + elev[i]) + st.art[i] >= 55) continue;
+        st.art[i] = Math.round((st.art[i] + add) * 10) / 10;
         active = true;
       }
       if (active) cannonsOn++;
     }
   }
-  if (cannonsOn) addExp('snow', cannonsOn * ECON.cannonNight);
+  return cannonsOn;
+}
+function snowNight(w) {
+  const on = snowRoll(S, w, S.buildings);
+  if (on) addExp('snow', on * ECON.cannonNight);
 }
 
 function endDay() {

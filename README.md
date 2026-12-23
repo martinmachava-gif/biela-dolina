@@ -19,6 +19,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Udalosti:** výpadok prúdu, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
 - **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
 - **Večerné lyžovanie** na osvetlených zjazdovkách.
+- **Výhľad snehu:** hra podľa predpovede varuje, kedy sa svah zavrie, ukáže slabé miesto na mape a poradí, kam postaviť snežné delo.
 - **Leto:** po zime sa dá na dva týždne otvoriť pre turistov, rodiny a cyklistov. Pribudne vyhliadka, lanové centrum, bikepark, letné udalosti a zelená krajina.
 - **Ročný prehľad:** grafy hostí, zisku a reputácie po sezónach, porovnanie zimy s letom a rebríček toho, čo zarába a čo prerába.
 - **3D pohľad** s približovaním až k jednotlivým hosťom, tieňmi a pohybom slnka; farebné mapy snehu, vyťaženia, nálady a pokrytia.
@@ -69,6 +70,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/laviny.js` | lavínové nebezpečenstvo, uzávery a zábrany |
 | `js/jazda.js` | vlastná jazda: trať s bránkami, pohyb na lyžiach, časy a záznam najlepšej jazdy |
 | `js/park.js` | snowpark: prekážky, jazdci, údržba, skoky a triky vo vlastnej jazde |
+| `js/sneh.js` | výhľad snehu: kedy sa svah zavrie a kam postaviť snežné delo |
 | `js/medaily.js` | tri úlohy pre každú horu a získané medaily |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |
 | `js/mobile.js` | rozloženie pre telefón: vysúvacie karty a stavanie prstom |

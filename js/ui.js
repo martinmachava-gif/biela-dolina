@@ -82,9 +82,12 @@ notify = (kind, p) => {
 function dayNotes() {
   const t = S.today;
   if (t.closed) {
-    const msg = RS.total && !RS.openN ? 'Dnes je zatvorené: na zjazdovkách je málo snehu.' : 'Dnes je zatvorené: od dediny nevedie žiadna funkčná lanovka so zjazdovkou.';
+    const q = snState(), msg = q && q.cut && !q.k ? snTitle(q) : 'Dnes je zatvorené: od dediny nevedie žiadna funkčná lanovka so zjazdovkou.';
     toast(msg, 'warn'); logMsg(msg);
-  } else if (t.parkFull) logMsg('Parkovisko je plné, časť hostí sa otočila.');
+  }
+  const sn = snMorning();
+  if (sn && !(t.closed && sn.cut && !sn.k)) { toast(snTitle(sn) + ' Čo s tým, nájdeš v karte Stredisko.', 'warn'); logMsg(snTitle(sn)); }
+  if (t.parkFull) logMsg('Parkovisko je plné, časť hostí sa otočila.');
   if (MODE3D && rdRace()) toast('Dnes sú preteky. V karte Stredisko sa môžeš prihlásiť ako predjazdec.', 'good');
   if (S.money < 0 && S.money >= -ECON.debtLimit) toast('Pokladňa je v mínuse. Banka si z neho účtuje 0,3 % denne.', 'warn');
 }
@@ -324,7 +327,7 @@ function cancelTool() {
 
 const LEGENDS = {
   snow: ['linear-gradient(90deg,#e23d4e 0%,#f29614 17%,#46c684 39%,#3684fa 100%)', ['0', MIN_SNOW + ' cm', '35 cm', '90 cm'], [0, 17, 39, 100],
-    'Hĺbka snehu. Pod ' + MIN_SNOW + ' cm sa zjazdovka zatvorí, od 35 cm je sneh výborný. Zjazdovky sú vyfarbené sýtejšie.'],
+    'Hĺbka snehu. Pod ' + MIN_SNOW + ' cm sa zjazdovka zatvorí, od 35 cm je sneh výborný. Červené šrafovanie ukazuje, kde sa svah podľa predpovede zavrie, žltý krúžok miesto pre snežné delo.'],
   use: ['linear-gradient(90deg,#46c684,#ffcd28 45%,#e83c3c)', ['málo', 'plno'], [0, 100],
     'Kde sa dnes hostia zdržiavali: jazda po zjazdovke aj státie v rade pri lanovke.'],
   mood: ['linear-gradient(90deg,#eb3c3c,rgba(235,60,60,.15) 48%,rgba(60,190,120,.15) 52%,#3cbe78)', ['kazí náladu', 'teší'], [0, 100],
@@ -1026,6 +1029,27 @@ function eventSection() {
   return rows ? `<section><h3>Čo sa deje</h3>${rows}</section>` : '';
 }
 
+/* Výhľad snehu: čo sa zavrie, kedy a čo pomôže. */
+function snowSection() {
+  const q = snState();
+  if (!q) return '';
+  const cm = v => Math.max(0, Math.floor(v)) + ' cm', p = q.spots[0], cost = BUILDINGS.delo.cost;
+  return `<section class="snowwarn"><h3>Málo snehu</h3>
+    <p><b>${esc(snTitle(q))}</b></p>
+    <div class="row"><span>Najslabšie miesto dnes</span><span class="${q.now < MIN_SNOW ? 'neg' : ''}">${cm(q.now)}</span></div>
+    ${q.k ? `<div class="row"><span>${snCap(snWhen(q.k))}</span><span class="neg">${cm(q.then)}</span></div>` : ''}
+    <div class="row"><span>Zjazdovka potrebuje</span><span>${MIN_SNOW} cm</span></div>
+    <p class="note">${snAdvice(q)}</p>
+    <div class="btns"><button type="button" class="btn" data-act="sn-map">Ukázať na mape</button>${p ? `<button type="button" class="btn primary" data-act="sn-build"${S.money < cost ? ' disabled' : ''}>${S.money < cost ? 'Na delo chýba ' + fmt(cost - S.money) : 'Postaviť delo za ' + fmt(cost)}</button>` : ''}</div>
+  </section>`;
+}
+function snowShow(q) {
+  const p = q.spots[0], x = q.worst % W, y = (q.worst - x) / W;
+  if (mapLayer !== 'snow') setLayer('snow');
+  if (compact()) sheetSet(null);
+  if (MODE3D) { R3.follow = null; focus3D((p ? (p.x + x) / 2 : x) + 0.5, (p ? (p.y + y) / 2 : y) + 0.5, 13, true); }
+}
+
 function panelResort() {
   const st = RS, c = t => S.buildings.filter(b => b.type === t).length;
   const lifts = S.lifts.map(l => `<button type="button" class="liftrow" data-act="sel-lift" data-id="${l.id}">
@@ -1042,6 +1066,7 @@ function panelResort() {
   ${summerSection()}
   ${pw ? `<section><h3>Stavia sa</h3><div class="evrow"><span>${PROJ[pw.k].n}: ${PROJ[pw.k].st[pN(pw.k)].n.toLowerCase()}</span><span>${projWhen()}</span></div></section>` : ''}
   ${eventSection()}
+  ${snowSection()}
   <section><h3>Zjazdovky</h3>
     ${S.sc ? '' : `<div class="row"><span>Hora</span><span>${MT().n}</span></div>`}
     <div class="dots">
@@ -1630,6 +1655,17 @@ function panelAction(act, el) {
     case 'layer-aval':
       setLayer(mapLayer === 'aval' ? '' : 'aval');
       break;
+    case 'sn-map': { const q = snState(); if (q) snowShow(q); break; }
+    case 'sn-build': {
+      const q = snState(), p = q && q.spots[0], c = p && placeCheck('delo', p.x, p.y);
+      if (!c) break;
+      if (!c.ok) { toast('Snežné delo: ' + c.msg + '.', 'warn'); break; }
+      snowShow(q);
+      placeBuilding('delo', p.x, p.y); rebuildNav();
+      const left = snState();
+      toast('Snežné delo stojí.' + (left && left.spots.length ? ' Ďalšie miesto je vyznačené na mape.' : ' Snežiť bude v noci od −2 °C.'), 'good');
+      break;
+    }
     case 'av-auto':
       S.av.auto = Number(el.dataset.v); panelDirty = true; saveLocal();
       break;
@@ -1752,6 +1788,7 @@ function showHelp() {
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
       <li><span><b>Na strmých svahoch hrozia lavíny.</b> Po silnom snežení sa ráno rozhodneš, či ohrozené zjazdovky zavrieť, odstreliť sneh, alebo riskovať. Mapa Lavíny ukáže nebezpečné miesta a kam patria zábrany.</span></li>
+      <li><span><b>Bez snehu sa svah zavrie.</b> Dole pri dedine ho býva najmenej. Hra ťa podľa predpovede varuje až štyri dni vopred a poradí, kam postaviť snežné delo.</span></li>
       <li><span><b>Lanovky sa kazia.</b> V karte Stredisko si vyberieš, koľko dáš na údržbu, a nájdeš tam aj predpoveď počasia na tri dni. Klikni na lanovku a môžeš ju aj modernizovať.</span></li>
       <li><span><b>Väčšiemu stredisku pomôžu ľudia.</b> V karte Ľudia vyberieš z uchádzačov na päť miest. V malom stredisku sa ich mzda ešte nevráti.</span></li>
       <li><span><b>V lete sa nemusí zatvárať.</b> Po zime môžeš na dva týždne pustiť sedačku či kabínku turistom a cyklistom. Vyhliadka, lanové centrum a bikepark ich prilákajú viac.</span></li>
