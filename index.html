@@ -79,9 +79,13 @@
       </div>
       <div class="eyebar" id="eyebar" hidden>
         <div><b id="eye-name"></b><span id="eye-state"></span></div>
+        <button type="button" class="btn" data-eye="take" id="eye-take" hidden>Riadiť</button>
         <button type="button" class="btn" data-eye="next" id="eye-next">Iný hosť</button>
         <button type="button" class="btn primary" data-eye="off">Späť na mapu</button>
       </div>
+      <div class="runhud" id="runhud" hidden><b id="run-t"></b><span id="run-g"></span><span id="run-v"></span></div>
+      <div class="runmsg" id="runmsg" aria-live="polite"></div>
+      <div class="runend" id="runend" hidden></div>
       <div class="toasts" id="toasts" aria-live="polite"></div>
     </div>
     <section class="guide" id="guide" aria-live="polite" hidden></section>
@@ -137,6 +141,7 @@
 <script src="js/sim.js"></script>
 <script src="js/events.js"></script>
 <script src="js/laviny.js"></script>
+<script src="js/jazda.js"></script>
 <script src="js/staff.js"></script>
 <script src="js/undo.js"></script>
 <script src="js/rival.js"></script>

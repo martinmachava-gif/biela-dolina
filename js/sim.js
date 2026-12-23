@@ -1010,7 +1010,7 @@ function simStep(dt) {
   S.clock += dt;
   peakTok = Math.min(8, peakTok + dt * PJ.peakCap / 60);
   while (arrIdx < arrivals.length && arrivals[arrIdx] <= S.clock) { spawn(busAt.get(arrivals[arrIdx])); arrIdx++; }
-  if (evTick()) return true;
+  if (!myRun && evTick()) return true;                  // kým hráč jazdí, rozhodnutia počkajú
   if (!nightTried && S.clock >= LIFT_CLOSE) { nightTried = true; startNight(); }
   const running = S.clock < liftCloseT();
   for (const l of S.lifts) {
@@ -1056,7 +1056,7 @@ function simStep(dt) {
   if (gone) skiers = skiers.filter(s => s.st !== 'gone');
   const allIn = arrIdx >= arrivals.length && skiers.length === 0;
   const waitNight = !nightTried && !S.today.closed && nightWanted();     // deň sa neskončí skôr, než sa rozhodne o večere
-  if (S.clock >= dayEndT() || (allIn && !waitNight && cabWait < 0 && S.clock >= DAY_START + (arrivals.length ? 300 : 150))) { endDay(); return true; }
+  if (S.clock >= dayEndT() || (allIn && !waitNight && cabWait < 0 && !myRun && S.clock >= DAY_START + (arrivals.length ? 300 : 150))) { endDay(); return true; }
   return false;
 }
 
@@ -1288,6 +1288,7 @@ function adopt(d) {
   if (!S.ev) S.ev = Object.assign(blankEvents(), { next: evDay() + 1 });     // hra uložená pred udalosťami
   if (!S.team) S.team = blankTeam();             // hra uložená pred zamestnancami
   if (!S.av) S.av = blankAv();                   // hra uložená pred lavínami
+  if (!S.rd) S.rd = blankRd();                   // hra uložená pred vlastnou jazdou
   if (!S.md) S.md = blankMedals();               // hra uložená pred medailami
   if (!S.pj) S.pj = blankProj();                 // hra uložená pred veľkými projektmi
   if (!S.years) S.years = statFromHist();        // hra uložená pred ročným prehľadom

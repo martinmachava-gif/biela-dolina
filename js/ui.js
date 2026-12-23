@@ -85,6 +85,7 @@ function dayNotes() {
     const msg = RS.total && !RS.openN ? 'Dnes je zatvorené: na zjazdovkách je málo snehu.' : 'Dnes je zatvorené: od dediny nevedie žiadna funkčná lanovka so zjazdovkou.';
     toast(msg, 'warn'); logMsg(msg);
   } else if (t.parkFull) logMsg('Parkovisko je plné, časť hostí sa otočila.');
+  if (MODE3D && rdRace()) toast('Dnes sú preteky. V karte Stredisko sa môžeš prihlásiť ako predjazdec.', 'good');
   if (S.money < 0 && S.money >= -ECON.debtLimit) toast('Pokladňa je v mínuse. Banka si z neho účtuje 0,3 % denne.', 'warn');
 }
 
@@ -582,12 +583,13 @@ function eyeUi() {
   $('eyebar').hidden = !on;
   hover = null; $('tip').hidden = true; panelDirty = true;
   if (on) {
-    const cab = R3.eye.gr != null;
+    const cab = R3.eye.gr != null, me = !!R3.eye.me;
     if (!cab) cabWait = -1;
-    const to = cab ? 0.25 : 1;
+    const to = cab || me ? 0.25 : 1;
+    if (me && !S.speed) setSpeed(to);
     if (S.speed > to) { eyeSpeed = eyeSpeed || S.speed; setSpeed(to); } else if (eyeSpeed && S.speed === eyeTo && to > eyeTo) setSpeed(to);
     eyeTo = to;
-    $('eye-next').textContent = cab ? 'Pozrieť dozadu' : 'Iný hosť';
+    $('eye-next').textContent = me ? 'Znova' : cab ? 'Pozrieť dozadu' : 'Iný hosť';
     eyeTick();
   } else { if (eyeSpeed && S.speed === eyeTo) setSpeed(eyeSpeed); eyeSpeed = 0; cabWait = -1; }
 }
@@ -597,6 +599,8 @@ function eyeTick() {
     if (!g || S.su || R3.tour.length < 2) { cabWait = -1; panelDirty = true; } else if (g.moving) selectGroomer(cabWait);
   }
   if (!MODE3D || !R3.eye) return;
+  $('eye-take').hidden = !(R3.eye.st === 'ski' && !R3.eye.k && !S.su);
+  if (R3.eye.me) { runBar(); return; }
   const g = R3.eye, cab = g.gr != null, n = cab ? groomerName(g.gr) : g.role ? S.team.who[g.role].n + ', horská služba' : guestName(g) + ', ' + guestAge(g) + ' rokov', s = cab ? groomerState(g.gr) : g.role ? 'hliadkuje na zjazdovkách' : guestState(g);
   if ($('eye-name').textContent !== n) $('eye-name').textContent = n;
   if ($('eye-state').textContent !== s) $('eye-state').textContent = s;
@@ -624,7 +628,125 @@ function selectGroomer(i) {
   setTab('resort');
   sheetSet(null);
 }
+/* ---------- Vlastná jazda ---------- */
+
+const secs = t => t.toFixed(2).replace('.', ',') + ' s';
+const runName = c => { const l = liftById(c.l); return (l ? l.name + ', ' : '') + runTo(c); };
+const runTo = c => (c.to === c.l ? 'späť k nástupisku' : nodeName(c.to));
+const runDots = c => ['blue', 'red', 'black'].map((k, i) => (c.by[i] ? `<i class="jacket" style="background:var(--${k})"></i>` : '')).join('');
+function runRow(c, name, free) {
+  const b = rdBest(c), at = `data-act="run" data-id="${c.l}" data-to="${c.to}"`;
+  return `<div class="runrow"><div>${runDots(c)}${esc(name)}<small>${km(c.len)} · ${b == null ? 'ešte bez času' : 'tvoj čas ' + secs(b)}</small></div>
+    ${free ? `<button type="button" class="btn" ${at} data-v="0">Voľne</button>` : ''}<button type="button" class="btn primary" ${at} data-v="1">Slalom</button></div>`;
+}
+function runRows(l) {
+  if (!MODE3D || S.su) return '';
+  const cs = l._routes.map(r => rdCourse(l, r.to)).filter(Boolean);
+  return cs.length ? `<h5>Zlyžovať sám</h5>${cs.map(c => runRow(c, runTo(c), true)).join('')}` : '';
+}
+function runSection() {
+  if (!MODE3D || S.su) return '';
+  const cs = S.lifts.map(l => l._routes.map(r => rdCourse(l, r.to)).filter(Boolean).sort((a, b) => b.len - a.len)[0]).filter(Boolean);      // od každej lanovky tá najdlhšia
+  if (!cs.length) return '';
+  cs.sort((a, b) => b.len - a.len);
+  const race = rdRace(), hard = cs.slice().sort((a, b) => b.by[1] + 2 * b.by[2] - a.by[1] - 2 * a.by[2])[0];
+  return `<section><h3>Vlastná jazda</h3>
+    ${race ? `<p class="note"><b>Dnes sú preteky.</b> Trať pred nimi skúša predjazdec a môžeš ním byť ty. Dobrý čas zdvihne reputáciu, pokazená jazda nič nepokazí. Máš jeden pokus.</p>
+    <div class="btns"><button type="button" class="btn primary" data-act="run" data-id="${hard.l}" data-to="${hard.to}" data-v="1" data-fore="1">Ísť ako predjazdec</button></div>` : ''}
+    ${cs.slice(0, 4).map(c => runRow(c, runName(c), false)).join('')}
+    <p class="note">Slalom ide na čas, za vynechanú bránku sú ${RD.miss} s navyše. Ďalšie trate a voľnú jazdu nájdeš v karte lanovky.</p></section>`;
+}
+let runFore = false, runEndT = 0, runLive = '';
+function runGo(c, slalom, fore, at) {
+  if (!c) { toast('Táto zjazdovka je teraz zavretá.', 'warn'); return; }
+  if (avNews || (S.av && S.av.fall)) { toast('Počkaj, kým na svahu dosadne lavína.', 'warn'); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();      // inak by medzerník stláčal tlačidlo
+  if (tool.kind !== 'select') cancelTool();
+  sel = null; runFore = !!fore && rdRace(); runEndT = 0;
+  myRun = rdStart(c, slalom, at, runObstacles());
+  runBuild(myRun);
+  eyeOn({ me: 1 });
+  $('mapframe').classList.add('run');
+  $('runend').hidden = true; $('runhud').hidden = false; $('eyebar').hidden = false;
+  sheetSet(null);
+  if (compact()) hudOpen(false);
+  runHud();
+}
+function runAgain() {
+  const r = myRun;
+  if (!r) return;
+  if (runFore && r.st !== 'count' && r.st !== 'done') { toast('Predjazdec má len jeden pokus. Dokonči jazdu.', 'warn'); return; }
+  runGo(r.c, r.slalom, false, r.from);
+}
+/* Prevezme riadenie od hosťa, v ktorého očiach hráč práve je. */
+function runTake() {
+  const g = R3.eye;
+  if (!g || g.st !== 'ski' || g.k) return;
+  const c = { l: Math.floor((g.rk || 0) / 1000), to: g.to, L: [[g.x, g.y]], gates: [], len: 0, by: [0, 0, 0], h: g._yaw || 0 }, at = { x: g._wx, z: g._wz, h: g._yaw || 0 };
+  runGo(c, false, false, at);
+  myRun.from = at;
+}
+/* Zavolá 3D scéna, keď pohľad z vlastnej jazdy končí. */
+function runClear() {
+  if (!myRun) return;
+  if (runFore && (myRun.st === 'go' || myRun.st === 'done') && myRun.t > 0.5) { S.rd.fore = evDay(); toast('Trať za teba vyskúšal iný predjazdec.'); }      // jeden pokus, aj keď ho vzdá
+  myRun = null; runFore = false;
+  runWipe();
+  $('mapframe').classList.remove('run');
+  $('runend').hidden = true; $('runhud').hidden = true; $('runmsg').textContent = '';
+  panelDirty = true;
+}
+/* Kým hráč jazdí, stredisko ide najviac štvrtinovým tempom a deň sa mu neskončí pod lyžami. */
+function runHold(gm) {
+  if (!myRun) return gm;
+  gm = Math.min(gm, 0.04);
+  return S.clock + gm > (S.clock < LIFT_CLOSE ? LIFT_CLOSE : dayEndT()) - 0.5 ? 0 : gm;
+}
+function runTick(dt) {
+  const r = myRun, stop = modalOpen || S.speed === 0;
+  if (!stop && runReady()) {
+    const inp = runInput(), who = runPeople(r), n = Math.max(1, Math.ceil(dt * 60));
+    for (let i = 0; i < n && r.st !== 'done'; i++) rdStep(r, inp, dt / n, who);
+    if (r.st === 'done') { if (!runEndT) runEndT = performance.now(); for (let i = 0; i < n; i++) rdStep(r, inp, dt / n); }
+  }
+  runHud(stop);
+  if (runEndT && $('runend').hidden && performance.now() - runEndT > 900) runResult();
+}
+function runHud(stop) {
+  const r = myRun, put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  put('run-t', rdTime(r).toFixed(1).replace('.', ',') + ' s');
+  put('run-g', !r.slalom ? 'voľná jazda' : r.st === 'done' ? 'v cieli' : r.gi < r.gates.length ? 'bránka ' + (r.gi + 1) + ' z ' + r.gates.length : 'do cieľa!');
+  put('run-v', Math.round(r.v * RD.kmh) + ' km/h');
+  put('runmsg', stop && !modalOpen ? 'Pauza' : r.st === 'count' ? String(Math.max(1, Math.ceil(r.wait / RD.count * 3))) : r.msgT > 0 ? r.msg : r.st === 'done' ? '' : r.lost ? 'Vráť sa k bránke' : r.off ? 'Hlboký sneh' : '');
+}
+function runBar() {
+  const r = myRun, put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  if (!r) return;
+  put('eye-name', r.slalom ? (runFore ? 'Predjazdec' : 'Slalom') : 'Voľná jazda');
+  put('eye-state', matchMedia('(pointer: coarse)').matches ? 'Drž ľavú alebo pravú stranu, obe brzdia' : 'Šípky alebo A D zatáčajú, W zrýchli, S brzdí');
+}
+function runResult() {
+  const r = myRun, box = $('runend'), row = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`;
+  let h;
+  if (r.slalom) {
+    const q = rdFinish(r, runFore), d = q.t - q.par;
+    h = `<h3>${q.best ? (q.prev == null ? 'Prvý čas na tejto trati' : 'Nový najlepší čas!') : 'V cieli'}</h3><div class="big">${secs(q.t)}</div>
+      ${r.miss ? row('Vynechané bránky', r.miss + ' · +' + r.miss * RD.miss + ' s') : row('Bránky', 'všetky')}
+      ${q.prev == null ? '' : row(q.best ? 'Doteraz najlepší' : 'Tvoj najlepší čas', secs(q.prev))}
+      ${row('Čas inštruktora', secs(q.par))}
+      ${row('Najvyššia rýchlosť', Math.round(r.top * RD.kmh) + ' km/h')}
+      <p class="note">${q.fore || (d <= 0 ? 'Rýchlejšie než inštruktor. Klobúk dole!' : d < q.par * 0.1 ? 'Na inštruktora chýba už len kúsok.' : r.falls ? 'Bez pádu to bude oveľa rýchlejšie.' : 'V priamych úsekoch choď do zjazdového postoja a do bránok zatáčaj skôr.')}</p>`;
+    runFore = false;
+    saveLocal();
+  } else {
+    h = `<h3>Dolu si v poriadku</h3><div class="big">${secs(r.t)}</div>${row('Najvyššia rýchlosť', Math.round(r.top * RD.kmh) + ' km/h')}${row('Pády', r.falls || 'žiadne')}`;
+  }
+  box.innerHTML = h + '<div class="btns"><button type="button" class="btn primary" data-run="again">Znova</button><button type="button" class="btn" data-run="off">Späť na mapu</button></div>';
+  box.hidden = false; $('eyebar').hidden = true;
+  panelDirty = true;
+}
 function eyeNext() {
+  if (myRun) { runAgain(); return; }
   if (R3.eye && R3.eye.gr != null) { $('eye-next').textContent = eyeBack() ? 'Pozrieť dopredu' : 'Pozrieť dozadu'; return; }
   const a = skiers.filter(k => k !== R3.eye && k._on), b = a.filter(k => k.st === 'ski'), c = b.length ? b : a;
   if (c.length) selectGuest(c[Math.floor(Math.random() * c.length)]); else toast('Na svahu teraz nikto iný nie je.');
@@ -736,6 +858,7 @@ function selCard() {
       <div class="row"><span>Včera najdlhšie</span><span>${mins(l.prev.wmax)} · rad ${l.prev.qmax} ľudí</span></div>${l.prev.balk ? `<div class="row"><span>Včera odišlo pre rad</span><span>${l.prev.balk} ľudí</span></div>` : ''}${l.prev.down ? `<div class="row"><span>Včera stála pre poruchu</span><span>${l.prev.down} min</span></div>` : ''}` : ''}
       ${!note && Math.max(l._wmax || 0, l.prev ? l.prev.wmax : 0) > 10 ? '<p class="note">Rad tu býva dlhý. Hostia po štvrťhodine strácajú trpezlivosť a odchádzajú inam alebo domov. Pomôže modernizácia, druhá lanovka od tej istej stanice alebo výkonnejší typ.</p>' : ''}
       ${routes ? `<p class="note">Zjazdy zhora: ${esc(routes)}.</p>` : ''}
+      ${runRows(l)}
       ${note ? `<p class="note">${note}</p>` : ''}
       ${upsHtml(l)}
       <div class="btns">
@@ -859,6 +982,7 @@ function panelResort() {
     ${S.su ? '<p class="note">V lete po nich schádzajú turisti a cyklisti.</p>' : `<div class="row"><span>Upravené ratrakom</span><span>${Math.round(st.groomQ * 100)} %</span></div>
     <div class="row"><span>Sneh údolie / vrchol</span><span>${Math.round(S.snow * 0.38)} / ${Math.round(S.snow * (0.35 + (MT().peak || 0.95)))} cm</span></div>`}
   </section>
+  ${runSection()}
   <section><h3>Lanovky</h3>${lifts || '<p class="note">Zatiaľ žiadna lanovka.</p>'}</section>
   ${food ? `<section><h3>Občerstvenie</h3>${S.buildings.filter(b => BUILDINGS[b.type].cap).map(b => `<button type="button" class="liftrow" data-act="sel-b" data-id="${b.id}">
       <i style="background:${b.type === 'koliba' ? '#8a5a3a' : '#f6d57a'}"></i><span>${esc(bName(b))}</span>
@@ -1439,6 +1563,7 @@ function panelAction(act, el) {
     case 'toggle-b':
       if (sel && sel.k === 'b') setBuildingOpen(sel.o, !!sel.o.off);
       break;
+    case 'run': runGo(rdCourse(liftById(Number(el.dataset.id)), Number(el.dataset.to)), el.dataset.v === '1', el.dataset.fore === '1'); return;
     case 'g-cab':
       if (sel && sel.k === 'b') selectGroomer(R3.groomers.findIndex(g => g.b === sel.o));
       break;
@@ -1540,7 +1665,7 @@ function showHelp() {
       <li><span><b>Zjazdovky kresli ťahaním.</b> Musia viesť od hornej stanice stále dolu, až k dedine alebo k dolnej stanici niektorej lanovky.</span></li>
       <li><span><b>Lanovku postavíš dvoma klikmi.</b> Najprv dolná stanica, potom horná. Výkričník na stanici znamená, že od nej nevedie zjazdovka.</span></li>
       <li><span><b>Hostia chcú jesť, požičať si lyže a nečakať v rade.</b> Čo im chýba, nájdeš v karte Hostia.</span></li>
-      ${MODE3D ? '<li><span><b>Zajazdi si s hosťami.</b> Klikni na lyžiara a uvidíš svah jeho očami. Ťahaním sa obzeráš, Esc ťa vráti na mapu. Po zatvorení lanoviek sa rovnako sadne do ratraka.</span></li>' : ''}
+      ${MODE3D ? '<li><span><b>Zajazdi si s hosťami.</b> Klikni na lyžiara a uvidíš svah jeho očami. Ťahaním sa obzeráš, Esc ťa vráti na mapu. Po zatvorení lanoviek sa rovnako sadne do ratraka.</span></li><li><span><b>Zlyžuj si to sám.</b> V karte Stredisko alebo v karte lanovky vyber zjazdovku a choď slalom na čas. Zatáčaš šípkami alebo A a D, hore je zjazdový postoj, dole brzda. Na telefóne drž ľavú alebo pravú stranu obrazu, obe naraz brzdia.</span></li>' : ''}
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
       <li><span><b>Na strmých svahoch hrozia lavíny.</b> Po silnom snežení sa ráno rozhodneš, či ohrozené zjazdovky zavrieť, odstreliť sneh, alebo riskovať. Mapa Lavíny ukáže nebezpečné miesta a kam patria zábrany.</span></li>
@@ -1860,7 +1985,7 @@ function frame(now) {
   lastT = now;
   if (navDirty) rebuildNav();
   if (!modalOpen && S.speed > 0 && !S.over) {
-    let gm = dtR * 1.5 * (avNews ? Math.min(1, S.speed) : S.speed);   // kým padá lavína, čas nebeží rýchlejšie než 1×
+    let gm = runHold(dtR * 1.5 * (avNews ? Math.min(1, S.speed) : S.speed));   // kým padá lavína, čas nebeží rýchlejšie než 1×
                  // 1× = 1,5 hernej minúty za sekundu, deň trvá asi 6 minút
     while (gm > 1e-6) {
       const st = Math.min(0.25, gm);
@@ -1869,6 +1994,7 @@ function frame(now) {
     }
     if (navDirty) rebuildNav();
   }
+  if (myRun) runTick(dtR);
   if (terrainDirty) renderTerrain();
   if (staticDirty) drawStatic();
   draw(dtR);
@@ -1913,7 +2039,8 @@ function bindUi() {
   if (MODE3D) {
     $('mapframe').classList.add('three');
     $('camctl').hidden = false;
-    $('eyebar').addEventListener('click', ev => { const b = ev.target.closest('[data-eye]'); if (!b) return; if (b.dataset.eye === 'next') eyeNext(); else { sel = null; eyeOff(false); } });
+    $('eyebar').addEventListener('click', ev => { const b = ev.target.closest('[data-eye]'); if (!b) return; if (b.dataset.eye === 'next') eyeNext(); else if (b.dataset.eye === 'take') runTake(); else { sel = null; eyeOff(false); } });
+    $('runend').addEventListener('click', ev => { const b = ev.target.closest('[data-run]'); if (!b) return; if (b.dataset.run === 'again') runAgain(); else { sel = null; eyeOff(false); } });
     $('camctl').addEventListener('click', ev => { const b = ev.target.closest('[data-cam]'); if (b) cam3D(b.dataset.cam); });
   }
   $('btn-new').addEventListener('click', showNewGame);
@@ -1947,6 +2074,7 @@ function bindUi() {
     if ((ev.key === 'm' || ev.key === 'M') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { sndToggle(); showSound(); return; }
     if (modalOpen) return;
     if ((ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); doUndo(); return; }
+    if (myRun && ev.code === 'KeyR' && !ev.metaKey && !ev.ctrlKey) { runAgain(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); setSpeed(S.speed > 0 ? 0 : lastSpeed); }
     else if (ev.key === 'Escape') { if ($('hud').classList.contains('open') || $('hud').classList.contains('sp')) hudOpen(false); else if (MODE3D && R3.eye) { sel = null; eyeOff(false); } else cancelTool(); }
     else if (ev.key >= '1' && ev.key <= '5') setSpeed(SPEEDS[Number(ev.key) - 1]);

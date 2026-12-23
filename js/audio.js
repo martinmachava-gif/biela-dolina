@@ -64,7 +64,8 @@ function sndUpdate(dt, paused) {
   /* zblízka je vietor tichší a počuť stroje */
   const zoom = clamp((26 - dist) / 20, 0, 1), calm = 1 - zoom * 0.4, w = S.weather.type;
   const wind = w === 'blizzard' ? 0.2 : w === 'snow' ? 0.6 : w === 'rain' ? 0.45 : w === 'fog' ? 0.18 : 0.32;
-  set('wind', wind * calm, 1.2);
+  if (myRun) set('wind', Math.max(wind * calm, 0.15 + 0.6 * Math.min(1.4, myRun.v)), 0.25);      // vietor v ušiach
+  else set('wind', wind * calm, 1.2);
   set('storm', (w === 'blizzard' ? 0.8 : 0) * calm, 1.5);
   set('rain', w === 'rain' ? 0.6 : 0, 1);
   let gr = 0;

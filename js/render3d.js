@@ -1750,6 +1750,7 @@ if (MODE3D) (() => {
   let drag = null, pinch = null;
   cv.addEventListener('wheel', ev => {
     ev.preventDefault();
+    if (myRun) return;
     if (R3.eye) { EYE.fov = clamp(EYE.fov * Math.exp(clamp(ev.deltaY, -240, 240) * 0.001), 30, 95); return; }
     const f = Math.exp(clamp(ev.deltaY, -240, 240) * 0.0014), h = groundHit(ev.clientX, ev.clientY), d0 = cam.dist;
     cam.dist = clamp(cam.dist * f, 1.6, 78);
@@ -1757,7 +1758,23 @@ if (MODE3D) (() => {
     if (h && q > 0) { cam.tx += (h.x - cam.tx) * q; cam.tz += (h.z - cam.tz) * q; R3.follow = null; }
     clampCam();
   }, { passive: false });
+  /* vlastná jazda: ľavá a pravá polovica obrazu zatáčajú, obe naraz brzdia; na telefóne sa inak ide v zjazdovom postoji */
+  const hold = new Map();
+  let touchRun = false;
+  window.runInput = function () {
+    const K = (a, b) => (keys[a] || keys[b] ? 1 : 0), side = [...hold.values()], l = side.includes(-1), r = side.includes(1), both = l && r;
+    const steer = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + (both ? 0 : r ? 1 : l ? -1 : 0);
+    return { steer, tuck: !!K('KeyW', 'ArrowUp') || (touchRun && !l && !r), brake: !!K('KeyS', 'ArrowDown') || both };
+  };
   cv.addEventListener('pointerdown', ev => {
+    if (myRun) {
+      touchRun = ev.pointerType === 'touch';
+      if (ev.button > 0) return;
+      const r = cv.getBoundingClientRect();
+      hold.set(ev.pointerId, ev.clientX - r.left < r.width / 2 ? -1 : 1);
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* nič */ }
+      return;
+    }
     if (ev.pointerType === 'touch') {
       touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (touches.size === 2) { painting = false; lastPaint = null; drag = null; pinch = null; }
@@ -1795,6 +1812,7 @@ if (MODE3D) (() => {
     else panBy(dx, dy);
   });
   const up = ev => {
+    hold.delete(ev.pointerId);
     touches.delete(ev.pointerId);
     if (touches.size < 2) pinch = null;
     if (!drag || drag.id !== ev.pointerId) return;
@@ -1808,11 +1826,11 @@ if (MODE3D) (() => {
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
   window.addEventListener('keydown', ev => {
-    if (ev.target.closest && ev.target.closest('input,textarea,select,button')) return;
+    if (ev.target.closest && ev.target.closest(myRun ? 'input,textarea,select' : 'input,textarea,select,button')) return;
     if (/^(Arrow|Key[WASDQERF])/.test(ev.code)) { keys[ev.code] = true; if (ev.code.startsWith('Arrow')) ev.preventDefault(); }
   });
   window.addEventListener('keyup', ev => { keys[ev.code] = false; });
-  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; hold.clear(); });
 
   /* ---------- Pohľad očami hosťa ----------
      Kamera sedí v očiach vybraného hosťa: na zjazdovke sa s ním nakláňa do oblúkov, na sedačke sa vezie hore.
@@ -1886,6 +1904,8 @@ if (MODE3D) (() => {
   }
   window.eyeOn = function (g) {
     if (!R3.eye) EYE.yaw0 = camNow.yaw;
+    if (!g.me) runClear();
+    hold.clear();
     EYE.fp.copy(camera.position); EYE.fq.copy(camera.quaternion); EYE.ff = camera.fov;
     R3.eye = g; R3.follow = null;
     Object.assign(EYE, { t: 0, ly: 0, lp: 0, fov: g.gr != null ? 70 : 66, fresh: true, was: false, back: 0, bk: 0 });
@@ -1897,6 +1917,7 @@ if (MODE3D) (() => {
     const g = R3.eye;
     if (!g) return;
     R3.eye = null; rig.visible = cab.visible = false;
+    if (g.me) runClear();
     const tx = camNow.tx, tz = camNow.tz;
     Object.assign(cam, { tx, tz, dist: 9, pitch: 0.56, yaw: EYE.yaw0 });
     camNow.yaw = EYE.yaw0 + wrapA(camNow.yaw - EYE.yaw0); camNow.dist = 1.6; camNow.pitch = 0.3;
@@ -1906,7 +1927,9 @@ if (MODE3D) (() => {
   window.eyeBack = function () { EYE.back = EYE.back ? 0 : 1; EYE.ly = EYE.lp = 0; return !!EYE.back; };
   function eyeCamera(dt) {
     const g = R3.eye, tr = g.gr != null;
-    if (tr) {
+    if (g.me) {
+      if (!myRun) { eyeOff(false); return false; }
+    } else if (tr) {
       if (!eyeCab() || !eyeCab().moving) {
         eyeOff(false);
         notify('info', 'Ratraky skončili a vracajú sa do garáže.');
@@ -1920,13 +1943,25 @@ if (MODE3D) (() => {
       if (gone) { if (sel && sel.k === 'g' && sel.o === g) sel = null; notify('info', 'Tento hosť už odišiel domov.'); }
       return false;
     }
-    if (!modalOpen) {
+    if (!modalOpen && !g.me) {
       const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       if (kx || ky) { EYE.ly -= kx * dt * 1.6; EYE.lp += ky * dt * 1.1; EYE.at = animT; }
     }
     EYE.lp = clamp(EYE.lp, -1.1, 1.1);
     if (!drag && !pinch && animT - EYE.at > 2.5) { const q = Math.exp(-dt * 2); EYE.ly = wrapA(EYE.ly) * q; EYE.lp *= q; }
-    if (tr) {                                                                     // kabína: kamera je pevne spojená so strojom
+    if (g.me) {                                                                   // vlastná jazda: pohľad ide presne za lyžami
+      const r = myRun, sn = rdSnow(r), h = r.d + wrapA(r.h - r.d) * 0.55, sh = Math.sin(h), ch = Math.cos(h), c = EYE.fresh ? 1 : Math.min(1, dt * 7);
+      const tk = r.tuck ? 1 : 0, dn = r.fall > 0 ? smooth(Math.min((RD.fall - r.fall) / 0.22, r.fall / 0.5)) : 0;      // pri páde sa pohľad zvalí k zemi a zase vstane
+      const sl = Math.atan2(hW(r.x + sh * 1.6, r.z + ch * 1.6) - hW(r.x, r.z), 1.6);
+      EYE.tk = EYE.fresh ? 0 : (EYE.tk || 0) + (tk - (EYE.tk || 0)) * Math.min(1, dt * 6);
+      R3.runD = (R3.runD || 0) + r.v * dt;
+      const jolt = EYE.calm || r.fall > 0 ? 0 : (sn === 1 ? 0.0065 : sn ? 0.0012 : 0.004) * Math.min(1.2, r.v) * (Math.sin(R3.runD * 21) + 0.6 * Math.sin(R3.runD * 34 + 1));
+      EYE.x = r.x - sh * 0.03; EYE.z = r.z - ch * 0.03; EYE.y = h; EYE.h = hW(EYE.x, EYE.z) + 0.2 - 0.04 * EYE.tk - 0.13 * dn + jolt;
+      EYE.p += (clamp(sl * 0.85 - 0.1, -0.9, 0.5) - EYE.p) * c;
+      EYE.r = (EYE.calm ? 0 : -r.w * 0.2 * Math.min(1, r.v)) + (EYE.calm ? 0 : 0.9 * dn);
+      EYE.fov += (66 + (EYE.calm ? 0 : Math.min(16, r.v * 9)) - EYE.fov) * Math.min(1, dt * 3);
+      EYE.ly = EYE.lp = 0; EYE.fresh = false;
+    } else if (tr) {                                                                     // kabína: kamera je pevne spojená so strojom
       const G = eyeCab().g;
       EYE.bk += (EYE.back - EYE.bk) * (EYE.calm ? 1 : Math.min(1, dt * 5));
       if (Math.abs(EYE.back - EYE.bk) < 0.002) EYE.bk = EYE.back;
@@ -1976,12 +2011,12 @@ if (MODE3D) (() => {
     Object.assign(cam, { tx: EYE.x, tz: EYE.z });
     /* ruky: len keď ich má pred sebou lyžiar, nie cyklista, turista či človek v kabínke */
     cab.visible = tr && EYE.t > 0.85;
-    rig.visible = !tr && EYE.t > 0.85 && !EYE.was && !g.k && !(g.st === 'ride' && g.lift && g.lift.type === 'kabinka');
+    rig.visible = !tr && EYE.t > 0.85 && !EYE.was && !(g.me && myRun.fall > 0) && !g.k && !(g.st === 'ride' && g.lift && g.lift.type === 'kabinka');
     if (rig.visible) {
-      const R = rigFor(g.role ? SUIT[g.role].coat : JACKETS[g.ci]), sw = g.role ? g.g.rotation.z / 0.3 : g.st === 'ski' || g.st === 'peak' ? (g._roll || 0) / 0.34 : 0, low = g.st === 'ride' ? -0.012 : 0;
+      const R = rigFor(g.me ? '#f0702c' : g.role ? SUIT[g.role].coat : JACKETS[g.ci]), sw = g.me ? myRun.w : g.role ? g.g.rotation.z / 0.3 : g.st === 'ski' || g.st === 'peak' ? (g._roll || 0) / 0.34 : 0, low = g.st === 'ride' ? -0.012 : g.me ? 0.012 * EYE.tk : 0, near = g.me ? 0.02 * EYE.tk : 0;
       if (R.g.parent !== rig) rig.add(R.g);
       for (const k in rigs) rigs[k].g.visible = rigs[k] === R;
-      R.hands.forEach((o, i) => { const s = i ? 1 : -1; o.position.set(s * (0.074 + 0.006 * sw * s), -0.056 + low + 0.012 * sw * s, -0.115 - 0.012 * sw * s); o.rotation.set(0.12 * sw * s, 0, 0); });
+      R.hands.forEach((o, i) => { const s = i ? 1 : -1; o.position.set(s * (0.074 - near + 0.006 * sw * s), -0.056 + low + 0.012 * sw * s, -0.115 - 0.012 * sw * s); o.rotation.set(0.12 * sw * s, 0, 0); });
       rig.position.copy(camera.position); rig.quaternion.copy(camera.quaternion);
     }
     return true;
@@ -2247,9 +2282,101 @@ if (MODE3D) (() => {
     return [cx + lerp(a[0], c[0], g) * scl, seatY(cx, cz) + lerp(a[2], c[2], g) + 0.012 - 0.05 * Math.sin(Math.PI * g), cz + lerp(a[1], c[1], g) * scl, Math.atan2(c[0] - a[0], c[1] - a[1])];
   }
   const RIDE = new T.Matrix4().makeRotationX(0.32).setPosition(0, 0.05, -0.05), _m2 = new T.Matrix4();
+  /* ---------- Vlastná jazda: bránky, cieľ, lyže a stopy ---------- */
+  const gRun = new T.Group();
+  gRun.visible = false; scene.add(gRun);
+  const poleGeo = {}, runMark = new T.Mesh(new T.ConeGeometry(0.035, 0.07, 4), new T.MeshBasicMaterial({ color: '#ffc41a', fog: false }));
+  runMark.rotation.x = Math.PI;
+  let runFlag = null;
+  function poleFor(col, s) {                                                       // tyč bránky s vlajkou smerom von
+    const k = col + s;
+    if (!poleGeo[k]) {
+      const m = new Mdl();
+      m.tube(col, 0.006, 0, -0.05, 0, 0, 0.27, 0); m.box(col, 0.13, 0.085, 0.003, s * 0.07, 0.205, 0); m.box('#f5f8fc', 0.13, 0.014, 0.004, s * 0.07, 0.205, 0);
+      poleGeo[k] = m.geo();
+    }
+    return new T.Mesh(poleGeo[k], matV);
+  }
+  window.runBuild = function (r) {
+    while (gRun.children.length) gRun.remove(gRun.children[0]);
+    r.gates.forEach((g, i) => {
+      g.p = [];
+      for (const s of [-1, 1]) {
+        const o = poleFor(i % 2 ? '#2b6fe0' : '#e2342b', s), lx = Math.cos(g.h), lz = -Math.sin(g.h), x = g.x + lx * s * RD.gateW, z = g.z + lz * s * RD.gateW;
+        o.position.set(x, hW(x, z), z); o.rotation.order = 'YXZ'; o.rotation.y = g.h; o.castShadow = true;
+        gRun.add(o); g.p.push(o);
+      }
+    });
+    if (r.slalom) {
+      const e = r.c.end, m = new Mdl(), ax = Math.cos(e.h), az = -Math.sin(e.h), y0 = hW(e.x, e.z), top = 0.62;
+      for (const s of [-1, 1]) { const x = ax * s * 0.55, z = az * s * 0.55; m.tube('#e2342b', 0.016, x, hW(e.x + x, e.z + z) - y0 - 0.05, z, x, top, z); }
+      const o = new T.Mesh(m.geo(), matV);
+      o.position.set(e.x, y0, e.z); o.castShadow = true; o.userData.own = true; gRun.add(o);
+      if (!runFlag) {
+        const t = document.createElement('canvas'), c = t.getContext('2d');
+        t.width = 512; t.height = 96;
+        c.fillStyle = '#e2342b'; c.fillRect(0, 0, 512, 96);
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) for (const x0 of [0, 368]) { c.fillStyle = (i + j) % 2 ? '#fff' : '#141a22'; c.fillRect(x0 + i * 24, j * 24, 24, 24); }
+        c.fillStyle = '#fff'; c.font = '800 74px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('CIEĽ', 256, 52);
+        runFlag = new T.Mesh(new T.PlaneGeometry(1.1, 0.2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(t), side: T.DoubleSide }));
+      }
+      runFlag.position.set(e.x, y0 + top - 0.1, e.z); runFlag.rotation.y = e.h + Math.PI; gRun.add(runFlag);
+      gRun.add(runMark);
+    }
+    gRun.visible = true; R3.runTk = null; R3.runD = 0;
+  };
+  window.runWipe = function () {
+    for (const o of gRun.children) if (o.userData.own) o.geometry.dispose();
+    while (gRun.children.length) gRun.remove(gRun.children[0]);
+    gRun.visible = false; hold.clear();
+  };
+  /* Čo sa dá na svahu trafiť: [x, z, polomer]. */
+  window.runObstacles = function () {
+    const out = [];
+    for (let i = 0; i < inst.trees.length; i += 3) out.push([inst.trees[i], inst.trees[i + 1], 0.05]);
+    for (let i = 0; i < inst.rocks.length; i += 4) if (inst.rocks[i + 2] > 0.3) out.push([inst.rocks[i], inst.rocks[i + 1], inst.rocks[i + 2] * 0.35]);
+    for (const b of S.buildings) out.push([b.x + 0.5, b.y + 0.5, { delo: 0.12, svetlo: 0.05, zabrana: 0.3 }[b.type] || 0.4]);
+    for (const l of S.lifts) {
+      out.push([l.x1 + 0.5, l.y1 + 0.5, 0.3], [l.x2 + 0.5, l.y2 + 0.5, 0.3]);
+      if (l._p3) l._p3.sup.slice(1, -1).forEach(s => out.push([l._p3.ax + l._p3.ux * s.d, l._p3.az + l._p3.uz * s.d, 0.045]));
+    }
+    return out;
+  };
+  /* Kto je nablízku: hostia mimo sedačiek a ratraky. */
+  window.runPeople = function (r) {
+    const out = [];
+    for (const k of skiers) if (k._on && k.st !== 'ride' && Math.abs(k._wx - r.x) < 0.6 && Math.abs(k._wz - r.z) < 0.6) out.push([k._wx, k._wz]);
+    for (const g of R3.groomers) if (g.moving) out.push([g.g.position.x, g.g.position.z, 0.17]);
+    return out;
+  };
+  window.runReady = () => !!R3.eye && EYE.t >= 1;
+  function drawRun() {
+    const r = myRun, y = hW(r.x, r.z), sh = Math.sin(r.h), ch = Math.cos(r.h);
+    if (EYE.t > 0.8 && !(r.fall > 0)) { ownSki.matrix.compose(_p.set(r.x, y, r.z), _q.setFromEuler(_e2.set(0.2, r.h, r.w * 0.3)), _s.set(1, 1, 1)); ownSki.visible = true; }
+    const q = R3.runTk, mv = q ? Math.hypot(r.x - q.x, r.z - q.z) : 0;
+    if (!q || mv > 1) R3.runTk = { x: r.x, z: r.z, ox: ch * 0.026, oz: -sh * 0.026 };
+    else if (mv > 0.03) {
+      const ox = ch * 0.026, oz = -sh * 0.026, w = 0.017 + 0.03 * r.skid;
+      strip(trails, q.x + q.ox, q.z + q.oz, r.x + ox, r.z + oz, w); strip(trails, q.x - q.ox, q.z - q.oz, r.x - ox, r.z - oz, w);
+      Object.assign(q, { x: r.x, z: r.z, ox, oz });
+    }
+    r.gates.forEach((g, i) => {
+      if (!g.p) return;
+      const k = Math.abs(g.lat || 0) - RD.gateW;
+      if (g.lat != null && Math.abs(k) < 0.08) {                                     // tyč, ktorej sa dotkol, sa skloní a vráti
+        g.sw = (g.sw || 0) + R3.dt;
+        g.p[g.lat < 0 ? 1 : 0].rotation.x = 1.25 * Math.exp(-g.sw * 3) * Math.cos(g.sw * 9);
+      }
+    });
+    const g = r.slalom && r.st !== 'done' ? r.gates[r.gi] || r.c.end : null;
+    runMark.visible = !!g;
+    if (g) runMark.position.set(g.x, hW(g.x, g.z) + (g === r.c.end ? 0.75 : 0.4) + 0.02 * Math.sin(animT * 6), g.z);
+  }
+
   function updateSkiers() {
     let n = 0, nh = 0, nb = 0, nw = 0;
     ownSki.visible = false;
+    if (myRun) drawRun();
     for (const k of skiers) {
       k._on = false;
       if (k.st === 'eat' || k.st === 'hut' || k.st === 'gone' || n >= 1398) continue;

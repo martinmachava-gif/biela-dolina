@@ -107,6 +107,7 @@ function cleanSave(raw) {
   d.mt = has(MOUNTAINS, d.mt) ? d.mt : 'dolina';
   d.md = cleanMedals(d.md);
   d.av = cleanAv(d.av);
+  d.rd = cleanRd(d.rd);
   if (d.pj != null) {
     const J = isObj(d.pj) ? d.pj : {}, B = blankProj(), w = J.w;
     for (const k in PROJ) if (isObj(J.n) && isNum(J.n[k])) B.n[k] = clamp(Math.floor(J.n[k]), 0, PROJ[k].st.length);
