@@ -4,7 +4,7 @@
 
 const SCENARIOS = {
   zachrana: {
-    n: 'Záchrana strediska', lim: 105, noRival: true, hard: 1,
+    n: 'Záchrana strediska', lim: 105, star: [52, 75], noRival: true, hard: 1,
     d: 'Predošlý správca postavil sedačku na úver a potom odišiel. Zdedíš dlh, poloprázdnu pokladňu a mrzutých hostí.',
     setup() {
       if (!buildLift('sedacka', 18, 24, 15, 9)) return false;
@@ -20,8 +20,8 @@ const SCENARIOS = {
   },
   tepla: {
     n: 'Teplá zima', lim: 105, noRival: true, hard: 2, warm: 1,
-    d: 'Meteorológovia hlásia najteplejšiu zimu za desaťročia. Snehu padne menej a často prší. Dve snežné delá už stoja, ďalšie sa zídu.',
-    setup: () => (placeBuilding('delo', 23, 22) && placeBuilding('delo', 23, 18) ? () => { S.money = 60000; S.snow = 70; } : false),
+    d: 'Meteorológovia hlásia najteplejšiu zimu za desaťročia. Snehu padne menej a často prší. Dve snežné delá kryjú svah pri vleku, na nové zjazdovky budeš potrebovať ďalšie.',
+    setup: () => (placeBuilding('delo', 23, 24) && placeBuilding('delo', 23, 19) ? () => { S.money = 60000; S.snow = 70; } : false),
     goals: [
       { t: 'Privítaj 9 000 hostí', now: () => S.tot.vis.toLocaleString('sk-SK'), ok: () => S.tot.vis >= 9000 },
       { t: 'Maj reputáciu aspoň 60', now: () => String(Math.round(S.rep)), ok: () => S.rep >= 60 }
