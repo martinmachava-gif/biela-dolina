@@ -915,6 +915,11 @@ if (MODE3D) (() => {
   const skBody = instanced(SK.body, 1400, true), skGear = instanced(SK.gear, 1400, false), skHelm = instanced(SK.helmet, 1400, true), skPant = instanced(SK.pants, 1400, true);
   const ownSki = new T.Mesh(SK.own, matV);
   ownSki.matrixAutoUpdate = false; ownSki.frustumCulled = false; ownSki.visible = false; scene.add(ownSki);
+  /* Súper z najlepšej jazdy. Najprv sa zapíše len hĺbka, aby cez seba nepresvitali jeho vlastné ruky a nohy. */
+  const matRival = new T.MeshLambertMaterial({ color: '#58b8ff', emissive: '#1d5f9c', transparent: true, opacity: 0, depthWrite: false });
+  const rival3 = new T.Group();
+  for (const [mt, o] of [[new T.MeshBasicMaterial({ colorWrite: false, transparent: true }), 4], [matRival, 5]]) for (const k of ['body', 'gear', 'helmet', 'pants']) { const q = new T.Mesh(SK[k], mt); q.renderOrder = o; q.frustumCulled = false; rival3.add(q); }
+  rival3.rotation.order = 'YXZ'; rival3.visible = false; scene.add(rival3);
   const boardGeo = (() => { const m = new Mdl(); m.box('#ffffff', 0.044, 0.007, 0.13, 0, 0.006, 0); for (const s of [-1, 1]) { m.box('#ffffff', 0.036, 0.007, 0.03, 0, 0.0095, s * 0.076, 0, s * -0.25); m.box('#39424f', 0.05, 0.012, 0.02, 0, 0.015, s * 0.035); } return m.geo(); })();
   const skBoard = instanced(boardGeo, 1400, true), ownBoard = new T.Mesh(boardGeo, new T.MeshLambertMaterial({ vertexColors: true, color: '#8a5cf0' }));
   ownBoard.matrixAutoUpdate = false; ownBoard.frustumCulled = false; ownBoard.visible = false; scene.add(ownBoard);
@@ -2443,6 +2448,11 @@ if (MODE3D) (() => {
         g.p[g.lat < 0 ? 1 : 0].rotation.x = 1.25 * Math.exp(-g.sw * 3) * Math.cos(g.sw * 9);
       }
     });
+    if (r.ghost && r.st !== 'count') {                                                // zblízka sa stráca, aby nebránil vo výhľade
+      const [x, z, up, h, roll, end] = rdRivalAt(r.ghost, r.gt), a = 0.62 * smooth(clamp((Math.hypot(x - r.x, z - r.z) - 0.08) / 0.4, 0, 1)) * clamp(1 - end, 0, 1);
+      rival3.visible = a > 0.01; matRival.opacity = a;
+      rival3.position.set(x, hW(x, z) + up, z); rival3.rotation.set(up > 0.02 ? 0 : 0.2, h, roll);
+    }
     const g = r.slalom && r.st !== 'done' ? r.gates[r.gi] || r.c.end : null;
     runMark.visible = !!g;
     if (g) runMark.position.set(g.x, hW(g.x, g.z) + (g === r.c.end ? 0.75 : 0.4) + 0.02 * Math.sin(animT * 6), g.z);
@@ -2450,7 +2460,7 @@ if (MODE3D) (() => {
 
   function updateSkiers() {
     let n = 0, nh = 0, nb = 0, nw = 0, ns = 0;
-    ownSki.visible = ownBoard.visible = false;
+    ownSki.visible = ownBoard.visible = rival3.visible = false;
     if (myRun) drawRun();
     for (const k of skiers) {
       k._on = false;

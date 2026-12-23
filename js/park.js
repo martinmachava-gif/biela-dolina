@@ -1,6 +1,6 @@
 'use strict';
 /* Biela dolina: snowpark. Stojí priamo na zjazdovke: b.ln sú jej diely zhora dole, na každom úseku medzi nimi je jedna
-   prekážka. b.lv je veľkosť 1 až 3, b.c stav prekážok 0 až 100, b.mn úprava 0 až 2, b.rec hráčov rekord { p, d }.
+   prekážka. b.lv je veľkosť 1 až 3, b.c stav prekážok 0 až 100, b.mn úprava 0 až 2, b.rec hráčov rekord { p, d, n, g }: body, deň, počet dielov a záznam jazdy.
    Hostia so s.fs = 1 prišli kvôli parku; s.pb je park, do ktorého práve mieria, a s.pi poradie dielu, na ktorom v ňom sú. */
 
 const PARK = {
@@ -342,7 +342,7 @@ function rdParkHit(r, ox, oz) {
 /* Zapíše výsledok jazdy parkom. */
 function parkFinish(r) {
   const b = r.c.park, prev = b.rec ? b.rec.p : null, out = { p: r.pts, prev, best: r.pts > 0 && (prev == null || r.pts > prev), goal: r.c.goal };
-  if (out.best) b.rec = { p: r.pts, d: evDay() };
+  if (out.best) { b.rec = { p: r.pts, d: evDay() }; if (r.tr && r.tr.length >= 10) { b.rec.n = b.ln.length; b.rec.g = r.tr.slice(); } }
   panelDirty = true;
   return out;
 }
@@ -384,6 +384,12 @@ function cleanPark(b, piste) {
   b.c = isNum(b.c) ? clamp(b.c, 0, 100) : 100;
   if (![0, 1, 2].includes(b.mn)) b.mn = 1;
   if (b.cost != null && !isNum(b.cost)) delete b.cost;
-  if (b.rec != null) { if (isObj(b.rec) && isNum(b.rec.p) && b.rec.p > 0) b.rec = { p: Math.min(99999, Math.round(b.rec.p)), d: isNum(b.rec.d) ? Math.floor(b.rec.d) : 0 }; else delete b.rec; }
+  if (b.rec != null) {
+    const v = b.rec;
+    if (isObj(v) && isNum(v.p) && v.p > 0) {
+      b.rec = { p: Math.min(99999, Math.round(v.p)), d: isNum(v.d) ? Math.floor(v.d) : 0 };
+      if (Number.isInteger(v.n) && rdTrackOk(v.g)) { b.rec.n = v.n; b.rec.g = v.g; }
+    } else delete b.rec;
+  }
   return true;
 }

@@ -665,6 +665,9 @@ function runSection() {
     <div class="btns"><button type="button" class="btn primary" data-act="run" data-id="${hard.l}" data-to="${hard.to}" data-v="1" data-fore="1">Ísť ako predjazdec</button></div>` : ''}
     ${cs.slice(0, 4).map(c => runRow(c, runName(c), false)).join('')}
     ${parkRows()}
+    <div class="row"><span>Súper z tvojej najlepšej jazdy</span><span></span></div>
+    <div class="seg two" role="group" aria-label="Súper vo vlastnej jazde">${[['Ukázať', 0], ['Skryť', 1]].map(([t, v]) => `<button type="button" data-act="run-rival" data-v="${v}" class="${v === (S.rd.hide ? 1 : 0) ? 'on' : ''}" aria-pressed="${v === (S.rd.hide ? 1 : 0)}">${t}</button>`).join('')}</div>
+    <p class="note">Priesvitný lyžiar zopakuje jazdu, ktorou máš rekord. Pri staršom rekorde sa objaví, až keď ho prekonáš.</p>
     <p class="note">Slalom ide na čas, za vynechanú bránku sú ${RD.miss} s navyše. Ďalšie trate a voľnú jazdu nájdeš v karte lanovky.</p></section>`;
 }
 /* ---------- Snowpark ---------- */
@@ -751,8 +754,8 @@ function runTick(dt) {
   const r = myRun, stop = modalOpen || S.speed === 0;
   if (!stop && runReady()) {
     const inp = runInput(), who = runPeople(r), n = Math.max(1, Math.ceil(dt * 60));
-    for (let i = 0; i < n && r.st !== 'done'; i++) rdStep(r, inp, dt / n, who);
-    if (r.st === 'done') { if (!runEndT) runEndT = performance.now(); for (let i = 0; i < n; i++) rdStep(r, inp, dt / n); }
+    for (let i = 0; i < n && r.st !== 'done'; i++) rdTick(r, inp, dt / n, who);
+    if (r.st === 'done') { if (!runEndT) runEndT = performance.now(); for (let i = 0; i < n; i++) rdTick(r, inp, dt / n); }
   }
   runHud(stop);
   if (runEndT && $('runend').hidden && performance.now() - runEndT > 900) runResult();
@@ -768,6 +771,9 @@ function runHud(stop) {
   } else put('run-t', rdTime(r).toFixed(1).replace('.', ',') + ' s');
   if (!r.c.park) put('run-g', !r.slalom ? 'voľná jazda' : r.st === 'done' ? 'v cieli' : r.gi < r.gates.length ? 'bránka ' + (r.gi + 1) + ' z ' + r.gates.length : 'do cieľa!');
   put('run-v', Math.round(r.v * RD.kmh) + ' km/h');
+  const d = rdGap(r);
+  put('run-d', d == null ? (r.c.park && r.ghost ? 'rekord ' + r.ghost.p.toLocaleString('sk-SK') : '') : (d > 0.049 ? '+' : d < -0.049 ? '−' : '') + Math.abs(d).toFixed(1).replace('.', ',') + ' s');
+  $('run-d').className = d == null ? '' : d > 0.049 ? 'behind' : d < -0.049 ? 'ahead' : '';
   put('runmsg', stop && !modalOpen ? 'Pauza' : r.st === 'count' ? String(Math.max(1, Math.ceil(r.wait / RD.count * 3))) : r.air ? airText(r) : r.st === 'done' && !$('runend').hidden ? '' : r.msgT > 0 ? r.msg : r.st === 'done' ? '' : r.lost ? 'Vráť sa k bránke' : r.off ? 'Hlboký sneh' : '');
 }
 const airText = r => { const n = Math.round(Math.abs(r.sp) * 180 / Math.PI / 10) * 10; return (n >= 40 ? n + '°' : '') + (r.air.grab >= RP.grab ? ' grab' : ''); };
@@ -792,10 +798,11 @@ function runResult() {
       <p class="note">${q.p >= q.goal ? 'Lepšie než domáci. V parku sa o tebe bude hovoriť.' : r.falls ? 'Rotáciu dokonči na násobok 180°, inak je z dopadu pád.' : 'Skús na väčšom skoku celú otočku a k nej grab. Opakovaný trik má menej bodov.'}</p>`;
     saveLocal();
   } else if (r.slalom) {
-    const q = rdFinish(r, runFore), d = q.t - q.par;
+    const loss = rdLoss(r), q = rdFinish(r, runFore), d = q.t - q.par;
     h = `<h3>${q.best ? (q.prev == null ? 'Prvý čas na tejto trati' : 'Nový najlepší čas!') : 'V cieli'}</h3><div class="big">${secs(q.t)}</div>
       ${r.miss ? row('Vynechané bránky', r.miss + ' · +' + r.miss * RD.miss + ' s') : row('Bránky', 'všetky')}
       ${q.prev == null ? '' : row(q.best ? 'Doteraz najlepší' : 'Tvoj najlepší čas', secs(q.prev))}
+      ${loss && !q.best ? row('Najviac stratené', (loss.i < r.gates.length ? 'pri bránke ' + (loss.i + 1) : 'pred cieľom') + ' · +' + secs(loss.d)) : ''}
       ${row('Čas inštruktora', secs(q.par))}
       ${row('Najvyššia rýchlosť', Math.round(r.top * RD.kmh) + ' km/h')}
       <p class="note">${q.fore || (d <= 0 ? 'Rýchlejšie než inštruktor. Klobúk dole!' : d < q.par * 0.1 ? 'Na inštruktora chýba už len kúsok.' : r.falls ? 'Bez pádu to bude oveľa rýchlejšie.' : 'V priamych úsekoch choď do zjazdového postoja a do bránok zatáčaj skôr.')}</p>`;
@@ -1632,6 +1639,7 @@ function panelAction(act, el) {
     case 'toggle-b':
       if (sel && sel.k === 'b') setBuildingOpen(sel.o, !!sel.o.off);
       break;
+    case 'run-rival': if (el.dataset.v === '1') S.rd.hide = 1; else delete S.rd.hide; panelDirty = true; saveLocal(); return;
     case 'park-run': { const b = S.buildings.find(o => o.id === Number(el.dataset.id)); if (b) runGo(parkCourse(b), false); return; }
     case 'park-shape': if (sel && sel.k === 'b' && isPark(sel.o)) sel.o.mn = Number(el.dataset.v); break;
     case 'park-up':

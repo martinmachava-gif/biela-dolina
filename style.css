@@ -258,6 +258,9 @@ h1, h2, h3, p { margin: 0; }
 .runhud b { font-family: var(--f-display); font-size: 30px; line-height: 1; min-width: 72px; color: var(--sign); }
 .runhud span { font-size: 15px; }
 .runhud span:empty { display: none; }
+.runhud .ahead { color: #7fe0a0; }
+.runhud .behind { color: #ff9d8a; }
+@media (max-width: 480px) { .runhud { gap: 9px; padding: 6px 10px; } .runhud b { font-size: 25px; min-width: 58px; } .runhud span { font-size: 13.5px; } }
 .runmsg { position: absolute; left: 0; right: 0; top: 24%; z-index: 5; text-align: center; font-family: var(--f-display); font-weight: 800; font-size: clamp(34px, 7vw, 64px); line-height: 1; color: #fff; text-shadow: 0 2px 14px rgba(8, 18, 34, 0.75), 0 0 3px rgba(8, 18, 34, 0.9); pointer-events: none; }
 .runend { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(360px, calc(100% - 24px)); box-sizing: border-box; padding: 18px; border: 1px solid var(--line); border-radius: 6px; background: rgba(13, 26, 44, 0.95); }
 .runend h3 { margin: 0; font-family: var(--f-display); font-size: 22px; }

@@ -13,7 +13,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Hostia:** každý lyžiar má vlastnú náladu, zdatnosť a trpezlivosť. Stoja v radoch na lanovky, jedia, sťažujú sa a odchádzajú, keď čakajú pridlho.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
 - **Pohľad očami hosťa:** klik na lyžiara prenesie kameru do jeho očí, na zjazdovke aj na lanovke. Večer sa dá sadnúť do kabíny ratraka.
-- **Vlastná jazda:** na každej otvorenej zjazdovke sa dá ísť slalom na čas alebo voľná jazda. Upravený svah drží, na rozbitom to hádže. V deň pretekov môže hráč ísť ako predjazdec.
+- **Vlastná jazda:** na každej otvorenej zjazdovke sa dá ísť slalom na čas alebo voľná jazda. Upravený svah drží, na rozbitom to hádže. V deň pretekov môže hráč ísť ako predjazdec. Najlepšia jazda sa nahrá a nabudúce ju pred hráčom zopakuje priesvitný súper, aj s medzičasmi na bránkach.
 - **Snowpark:** skoky, boxy a zábradlia na kuse zjazdovky, v troch veľkostiach. Priláka snoubordistov a mladších lyžiarov, potrebuje dosť snehu a pravidelnú úpravu, inak pribúda úrazov. Hráč si ho môže zaskákať sám na body.
 - **Lavíny:** po silnom snežení rastie na strmých svahoch nebezpečenstvo v piatich stupňoch. Hráč zjazdovky zavrie, dá sneh odstreliť, alebo riskuje. Natrvalo pomôžu zábrany.
 - **Udalosti:** výpadok prúdu, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
@@ -67,7 +67,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/rival.js` | konkurenčné stredisko a podiel na trhu |
 | `js/scenario.js` | scenáre, úlohy a výsledky |
 | `js/laviny.js` | lavínové nebezpečenstvo, uzávery a zábrany |
-| `js/jazda.js` | vlastná jazda: trať s bránkami, pohyb na lyžiach a časy |
+| `js/jazda.js` | vlastná jazda: trať s bránkami, pohyb na lyžiach, časy a záznam najlepšej jazdy |
 | `js/park.js` | snowpark: prekážky, jazdci, údržba, skoky a triky vo vlastnej jazde |
 | `js/medaily.js` | tri úlohy pre každú horu a získané medaily |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |

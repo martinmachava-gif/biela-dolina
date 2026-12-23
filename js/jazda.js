@@ -14,7 +14,8 @@ const RD = {
   miss: 2,                         // sekundy navyše za vynechanú bránku
   fall: 1.5, count: 2.4,
   kmh: 44,                         // rýchlosť na ukazovateli
-  keep: 40                         // koľko najlepších časov sa pamätá
+  keep: 40,                        // koľko najlepších časov sa pamätá
+  hz: 8, trMax: 990, ghosts: 12    // súper: vzoriek za sekundu, najdlhší záznam a koľko záznamov slalomu sa ukladá
 };
 const blankRd = () => ({ best: {}, fore: -1 });
 let myRun = null;                  // práve prebiehajúca jazda
@@ -116,7 +117,8 @@ function rdStart(c, slalom, at, ob, feats) {
   return {
     c, slalom: !!slalom, x: s.x, z: s.z, h: s.h, d: s.h, v: at ? 0.8 : 0, w: 0, st: slalom || (c.park && !at) ? 'count' : 'go', t: 0, wait: slalom || c.park ? RD.count : 0,
     feats: feats || [], y: 0, sp: 0, air: null, rail: null, bal: 0, pts: 0, tricks: 0, done: {}, bestT: { n: '', p: 0 },      // snowpark
-    gates: slalom ? c.gates.map(g => ({ ...g })) : [], gi: 0, miss: 0, fall: 0, falls: 0, bump: at ? 2 : 0, top: 0, skid: 0, off: false, lost: false, msg: '', msgT: 0, open: openT.slice(), grid
+    gates: slalom ? c.gates.map(g => ({ ...g })) : [], gi: 0, miss: 0, fall: 0, falls: 0, bump: at ? 2 : 0, top: 0, skid: 0, off: false, lost: false, msg: '', msgT: 0, open: openT.slice(), grid,
+    gt: 0, tr: !at && (slalom || c.park) ? [] : null, ghost: at ? null : rdRival(c, slalom)
   };
 }
 const rdSay = (r, t, s) => { r.msg = t; r.msgT = s || 1.1; };
@@ -182,6 +184,7 @@ function rdStep(r, inp, dt, people) {
     if (lat == null || far(g, lat)) break;
     g.lat = lat; g.hit = Math.abs(lat) <= RD.gateW ? 1 : -1;
     if (g.hit < 0) { r.miss++; rdSay(r, 'Vedľa! +' + RD.miss + ' s'); }
+    g.at = rdTime(r);
     r.gi++;
   }
   if (r.slalom) {
@@ -198,6 +201,82 @@ function rdStep(r, inp, dt, people) {
     if (f && f[j] === 0) r.st = 'done';
   }
   r.off = sn === 0;
+}
+
+/* ---------- Súper: záznam najlepšej jazdy ----------
+   Poloha, výška, smer a náklon osemkrát za sekundu ako celé čísla; prvá päťka je celá, ďalšie sú rozdiely,
+   aby bola uložená hra malá. Súper nič nepočíta, len prehrá, čo sa naozaj stalo. */
+const RD_Q = [256, 256, 200, 50, 20];
+const rdPose = r => [r.x, r.z, r.y, r.h + r.sp, r.fall > 0 ? 1.3 : r.rail ? r.bal * 0.3 : r.w * 0.3];
+/* Krok jazdy aj so záznamom. Ide ďalej aj za cieľom, kým lyžiar dobrzďuje. */
+function rdTick(r, inp, dt, people) {
+  if (r.st === 'count') { rdStep(r, inp, dt, people); return; }
+  const p = r.tr && rdPose(r);
+  rdStep(r, inp, dt, people);
+  r.gt += dt;
+  if (!p) return;
+  const q = rdPose(r), R = r.rec || (r.rec = { q: [0, 0, 0, 0, 0], a: p[3], n: 0 });
+  const turn = wrapPi(q[3] - p[3]);
+  while (r.tr && R.n / RD.hz <= r.gt + 1e-9) {
+    if (R.n >= RD.trMax) { r.tr = null; return; }                        // príliš dlhá jazda sa ako súper neukladá
+    const k = clamp((R.n / RD.hz - r.gt + dt) / dt, 0, 1);
+    for (let j = 0; j < 5; j++) {
+      const v = Math.round((j === 3 ? R.a + turn * k : lerp(p[j], q[j], k)) * RD_Q[j]);
+      r.tr.push(v - R.q[j]);
+      R.q[j] = v;
+    }
+    R.n++;
+  }
+  R.a += turn;                                                          // smer bez skokov cez celý kruh
+}
+/* Skontroluje záznam z uloženej hry; vráti ho, alebo null. */
+function rdTrackOk(a) {
+  if (!Array.isArray(a) || a.length < 10 || a.length % 5 || a.length > RD.trMax * 5) return null;
+  let x = 0, z = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (!Number.isInteger(a[i]) || Math.abs(a[i]) > 20000) return null;
+    if (i % 5 === 0) x += a[i]; else if (i % 5 === 1) { z += a[i]; if (x < 0 || z < 0 || x > W * RD_Q[0] || z > H * RD_Q[1]) return null; }
+  }
+  return a;
+}
+const rdSplits = a => (Array.isArray(a) && a.length <= 100 && a.every(v => isNum(v) && v > 0 && v < 3600) ? a : []);
+/* Záznam pre túto trať, alebo null: ešte nie je, alebo je súper vypnutý. */
+function rdRival(c, slalom) {
+  if (S.rd.hide) return null;
+  const o = slalom ? S.rd.best[c.key] : c.park && c.park.rec && c.park.rec.n === c.park.ln.length ? c.park.rec : null, a = o && rdTrackOk(o.g);
+  if (!a) return null;
+  const P = new Float32Array(a.length), q = [0, 0, 0, 0, 0];
+  for (let i = 0; i < a.length; i++) { q[i % 5] += a[i]; P[i] = q[i % 5] / RD_Q[i % 5]; }
+  return { P, n: a.length / 5, s: rdSplits(o.s), t: o.t || 0, p: o.p || 0 };
+}
+/* Kde bol súper v čase t: [x, z, výška, smer, náklon, koľko sekúnd je už na konci]. */
+function rdRivalAt(g, t) {
+  const u = clamp(t * RD.hz, 0, g.n - 1), i = Math.min(g.n - 2, Math.floor(u)), k = u - i, out = [];
+  for (let j = 0; j < 5; j++) {
+    const v = m => g.P[clamp(m, 0, g.n - 1) * 5 + j], a = v(i - 1), b = v(i), c = v(i + 1), d = v(i + 2);
+    out.push(j > 1 ? lerp(b, c, k) : b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - d + k * (3 * (b - c) + d - a))));      // poloha hladko, ostatné po úsekoch
+  }
+  out.push(Math.max(0, t - (g.n - 1) / RD.hz));
+  return out;
+}
+/* Náskok pri poslednej bránke v sekundách, mínus = pred súperom; null, kým nie je čo porovnať. */
+function rdGap(r) {
+  const g = r.ghost;
+  if (!g || !r.slalom) return null;
+  if (r.st === 'done') return g.t ? rdTime(r) - g.t : null;
+  return r.gi && g.s.length === r.gates.length ? r.gates[r.gi - 1].at - g.s[r.gi - 1] : null;
+}
+/* Na ktorom úseku stratil najviac: { i, d }, alebo null, keď nikde výrazne. */
+function rdLoss(r) {
+  const g = r.ghost;
+  if (!g || !r.slalom || r.st !== 'done' || g.s.length !== r.gates.length) return null;
+  let was = 0, top = null;
+  for (let i = 0; i <= r.gates.length; i++) {
+    const d = i < r.gates.length ? r.gates[i].at - g.s[i] : rdTime(r) - g.t;
+    if (d - was >= 0.2 && (!top || d - was > top.d)) top = { i, d: d - was };
+    was = d;
+  }
+  return top;
 }
 
 /* ---------- Čas inštruktora ----------
@@ -234,7 +313,14 @@ const rdRace = () => !S.su && !S.today.closed && S.rd.fore !== evDay() && S.ev.d
 /* Zapíše slalom. Vráti { t, best, prev, par, fore }: fore = čo povedali na preteky. */
 function rdFinish(r, asFore) {
   const t = Math.round(rdTime(r) * 100) / 100, B = S.rd.best, k = r.c.key, prev = B[k] ? B[k].t : null, par = rdPar(r.c), out = { t, prev, par, best: prev == null || t < prev, fore: null };
-  if (out.best) B[k] = { t, d: evDay() };
+  if (out.best) {
+    B[k] = { t, d: evDay() };
+    if (r.tr && r.tr.length >= 10) {
+      B[k].g = r.tr.slice(); B[k].s = r.gates.map(g => Math.round(g.at * 100) / 100);
+      const old = Object.keys(B).filter(q => B[q].g && q !== k).sort((a, b) => B[b].d - B[a].d);
+      for (const q of old.slice(RD.ghosts - 1)) { delete B[q].g; delete B[q].s; }      // čas ostáva, len záznam starej jazdy zmizne
+    }
+  }
   const ks = Object.keys(B);
   if (ks.length > RD.keep) { ks.sort((a, b) => B[a].d - B[b].d); for (const q of ks.slice(0, ks.length - RD.keep)) if (q !== k) delete B[q]; }
   if (asFore && rdRace()) {
@@ -250,9 +336,15 @@ function cleanRd(o) {
   const B = blankRd();
   if (!isObj(o)) return B;
   if (isNum(o.fore)) B.fore = Math.floor(o.fore);
+  if (o.hide) B.hide = 1;
+  let kept = 0;
   if (isObj(o.best)) for (const k of Object.keys(o.best).slice(0, RD.keep)) {
     const v = o.best[k];
-    if (/^t[0-9a-z]{1,8}$/.test(k) && isObj(v) && isNum(v.t) && v.t > 0) B.best[k] = { t: clamp(v.t, 1, 3600), d: isNum(v.d) ? Math.floor(v.d) : 0 };
+    if (/^t[0-9a-z]{1,8}$/.test(k) && isObj(v) && isNum(v.t) && v.t > 0) {
+      B.best[k] = { t: clamp(v.t, 1, 3600), d: isNum(v.d) ? Math.floor(v.d) : 0 };
+      const g = kept < RD.ghosts && rdTrackOk(v.g);
+      if (g) { kept++; B.best[k].g = g; B.best[k].s = rdSplits(v.s); }
+    }
   }
   return B;
 }
