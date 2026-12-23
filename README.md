@@ -78,6 +78,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/audio.js`, `zvuk/` | prehrávanie zvukov a nahrávky |
 | `js/tech.js` | skutočné názvy a údaje o technike |
 | `js/render.js` | 2D kreslenie a podklad pre 3D |
+| `js/efekty.js` | obloha, veľhory na obzore, zatienenie, žiara a farby hotového obrazu |
 | `js/render3d.js` | 3D scéna |
 | `js/hory.js` | výber hory pri novej hre a jej obrázok |
 | `js/ui.js` | panely, karty a ovládanie |

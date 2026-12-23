@@ -130,6 +130,7 @@ function buildTerrainCache() {
 /* Farba jedného bodu terénu: zem, sneh podľa hĺbky a svetla, vrhnutý tieň. Výsledok je v TC. */
 const TC = [0, 0, 0];
 function terrColor(ev, L, k, n, sd, rock) {
+  if (MODE3D) { L = 0.62 + L * 0.38; sd *= 0.25; }                    // v 3D svieti slnko naživo, v podklade ostane len náznak
   /* holá zem: lúka, lesná pôda, skala */
   let r, gg, b;
   if (k === 1) { r = 60 + 22 * n; gg = 86 + 22 * n; b = 66 + 12 * n; }
@@ -166,7 +167,7 @@ function renderTerrain() {
     terrColor(ev, L, k, n, sd, rk[p]);
     let r = TC[0], gg = TC[1], b = TC[2];
     const c = ev * 16, fr = Math.abs(c - Math.round(c));
-    if (fr < 0.05 && ev > 0.03) { r *= 0.92; gg *= 0.94; b *= 0.97; }          // vrstevnice
+    if (!MODE3D && fr < 0.05 && ev > 0.03) { r *= 0.92; gg *= 0.94; b *= 0.97; }          // vrstevnice
     d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255;
   }
   tctx.putImageData(img, 0, 0);
@@ -568,7 +569,7 @@ function drawPistes(c) {
   for (let d = 0; d < 3; d++) {
     p.beginPath();
     for (let i = 0; i < N; i++) if (S.piste[i] && diff[i] === d) { tile(i % W, (i - i % W) / W); any = true; }
-    p.strokeStyle = DIFFC[d]; p.stroke();
+    if (!MODE3D) { p.strokeStyle = DIFFC[d]; p.stroke(); }                       // v 3D kreslí okraj shader snehu, ostrý z každej diaľky
   }
   if (!any) return;
   /* otvorené, zavreté so snehom (uzávera, neosvetlené večer) a zavreté pre málo snehu */
@@ -622,7 +623,7 @@ function drawPistes(c) {
       p.moveTo(kx + sx * R2, ky + sy * ew / 2);
       p.arcTo(kx + sx * ew / 2, ky + sy * ew / 2, kx + sx * ew / 2, ky + sy * R2, R2 - ew / 2);
     }
-    p.strokeStyle = DIFFC[d]; p.stroke();
+    if (!MODE3D) { p.strokeStyle = DIFFC[d]; p.stroke(); }
   }
   /* jemný tieň svahu aj na zjazdovke */
   p.globalCompositeOperation = 'source-atop'; p.globalAlpha = 0.2;
@@ -722,7 +723,7 @@ function drawStatic() {
         }
       }
     }
-    if (used && MODE3D) { c.globalAlpha = bakeShade ? 1 : 0.6; c.fillStyle = SHADE; c.fill(P.sh); c.globalAlpha = 1; }
+    if (used && MODE3D) { c.globalAlpha = bakeShade ? 1 : 0.35; c.fillStyle = SHADE; c.fill(P.sh); c.globalAlpha = 1; }
     else if (used) {
       c.fillStyle = SHADE; c.fill(P.sh);
       c.fillStyle = '#a9aebb'; c.fill(P.rl);
