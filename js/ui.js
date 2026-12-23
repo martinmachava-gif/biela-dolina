@@ -240,7 +240,12 @@ function applyTool(t, isDown) {
       if (!isDown) return;
       const chk = placeCheck(tool.type, t.x, t.y);
       if (!chk.ok) { toast(BUILDINGS[tool.type].name + ': ' + chk.msg + '.', 'warn'); return; }
-      placeBuilding(tool.type, t.x, t.y);
+      const b = placeBuilding(tool.type, t.x, t.y);
+      if (b && isPark(b)) {
+        rebuildNav();
+        toast(b._why === 'path' ? 'Snowpark stojí, ale nikto sa doň nedostane. Musí nad ním stáť lanovka a dolu z neho pokračovať zjazdovka.' : b._why === 'snow' ? 'Snowpark stojí. Otvorí sa, keď bude na svahu aspoň ' + PARK.snow[0] + ' cm snehu.' : 'Snowpark stojí. Prví jazdci prídu zajtra.', b._why ? 'warn' : 'good');
+        sel = { k: 'b', o: b };
+      }
       break;
     }
   }
@@ -400,6 +405,9 @@ const OPINIONS = {
   fullfun: ['Na atrakcii bolo plno.', -1],
   noview: ['Chýba tu vyhliadka.', -1],
   nokids: ['Pre deti tu nič nie je.', -1],
+  parkgood: ['Taký dobrý park som ešte nejazdil.', 1],
+  parkbad: ['Skoky v parku sú rozbité.', -1],
+  parkway: ['Zjazdovka pre začiatočníkov vedie cez snowpark.', -1],
   happy: ['Skvelý deň na svahu!', 1]
 };
 const INC_N = { ticket: 'Skipasy a lístky', bike: 'Požičané bicykle', fun: 'Vstupné na atrakcie', night: 'Večerné lístky', food: 'Občerstvenie', rental: 'Požičovňa', school: 'Lyžiarska škola', hotel: 'Hotel', pvrchol: 'Biely štít', pvlak: 'Lístky na vlak', pkupele: 'Horské kúpele', pdedina: 'Centrum dediny', rival: RIVAL, event: 'Udalosti' };
@@ -466,7 +474,8 @@ function guestState(g) {
   if (g.st === 'ride') return 'vezie sa hore: ' + ln(g.lift);
   if (g.st === 'fun') return g.arg.type === 'vyhliadka' ? 'pozerá sa z vyhliadky' : 'lezie v lanovom centre';
   if (g.st === 'ski' && g.k) return (g.k === 'bic' ? 'jazdí na bicykli po ' : 'schádza pešo po ') + ['modrej', 'červenej', 'čiernej'][diff[g.cur] || 0] + ' zjazdovke';
-  if (g.st === 'ski') return 'lyžuje po ' + ['modrej', 'červenej', 'čiernej'][diff[g.cur] || 0] + ' zjazdovke';
+  if (g.st === 'ski' && g.pb) return g.pi > 0 ? 'skáče v snowparku' : 'ide do snowparku';
+  if (g.st === 'ski') return (g.bd ? 'jazdí na snouborde po ' : 'lyžuje po ') + ['modrej', 'červenej', 'čiernej'][diff[g.cur] || 0] + ' zjazdovke';
   if (g.st === 'eat') return 'je na jedle';
   if (g.st === 'peak') return (g.k ? 'schádza zo štítu po ' : 'lyžuje zo štítu po ') + ['modrej', 'červenej', 'čiernej'][g.pr] + ' zjazdovke';
   if (g.st === 'hut') return 'sedí v chate pod štítom';
@@ -487,7 +496,7 @@ const MOOD_N = {
   price: 'Cena lístka', ride: 'Jazdy na svahu', novel: 'Nové zjazdovky', stit: 'Biely štít', town: 'Centrum dediny', safe: 'Horská služba', lift: 'Pohodlie lanoviek', queue: 'Čakanie v radoch', broken: 'Porucha lanovky',
   food: 'Jedlo', foodprice: 'Drahé jedlo', full: 'Plný bufet', hungry: 'Hlad', rental: 'Cena požičovne', school: 'Lekcia lyžovania',
   nobase: 'Pešo do dediny', nolift: 'Nedalo sa vyviezť hore', night: 'Večerná atmosféra', hike: 'Cesta dolu pešo', bike: 'Jazda na bicykli', peak: 'Výhľad zhora', view: 'Vyhliadka', ropes: 'Lanové centrum', nobike: 'Vypredaná požičovňa bicyklov', nokids: 'Nič pre deti',
-  snow: 'Málo snehu', groom: 'Neupravené zjazdovky', event: 'Dnešná udalosť'
+  park: 'Snowpark', parkway: 'Cesta cez snowpark', parkhurt: 'Úraz v snowparku', snow: 'Málo snehu', groom: 'Neupravené zjazdovky', event: 'Dnešná udalosť'
 };
 function moodWord(g) {
   const v = g.sat;
@@ -536,7 +545,8 @@ function guestCard(g) {
     <h4><i class="jacket" style="background:${JACKETS[g.ci]}"></i>${esc(guestName(g))}, ${guestAge(g)} rokov</h4>
     <p class="note">Z ${guestTown(g)}, ${guestWith(g)}. ${g.hg === 2 ? 'Býva v kúpeľoch' : g.hg ? 'Býva v hoteli' : byTrain(g) ? 'Príchod vlakom' : 'Príchod autom'}, na svahu od ${clockStr(g.t0)}.</p>
     ${g.k ? `<div class="row"><span>Je tu</span><span>${SU_KINDS[g.k]}</span></div>` : ''}
-    ${g.k ? (g.k === 'bic' ? `<div class="row"><span>Jazdí</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>` : '') : `<div class="row"><span>Lyžuje</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>`}
+    ${g.k ? (g.k === 'bic' ? `<div class="row"><span>Jazdí</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>` : '') : `<div class="row"><span>${g.bd ? 'Na snouborde' : 'Lyžuje'}</span><span>${['prvú sezónu', 'bežne', 'výborne'][g.skill]}</span></div>`}
+    ${g.fs ? '<div class="row"><span>Hlavný cieľ</span><span>snowpark</span></div>' : ''}
     ${g.k && g.k !== 'bic' ? '' : `<div class="row"><span>Najradšej má</span><span>${['modré', 'červené', 'čierne'][fav]} zjazdovky</span></div>`}
     <div class="row"><span>Práve</span><span data-live="g-state"></span></div>
     ${MODE3D ? `<div class="seg two" role="group" aria-label="Pohľad na hosťa">
@@ -654,8 +664,43 @@ function runSection() {
     ${race ? `<p class="note"><b>Dnes sú preteky.</b> Trať pred nimi skúša predjazdec a môžeš ním byť ty. Dobrý čas zdvihne reputáciu, pokazená jazda nič nepokazí. Máš jeden pokus.</p>
     <div class="btns"><button type="button" class="btn primary" data-act="run" data-id="${hard.l}" data-to="${hard.to}" data-v="1" data-fore="1">Ísť ako predjazdec</button></div>` : ''}
     ${cs.slice(0, 4).map(c => runRow(c, runName(c), false)).join('')}
+    ${parkRows()}
     <p class="note">Slalom ide na čas, za vynechanú bránku sú ${RD.miss} s navyše. Ďalšie trate a voľnú jazdu nájdeš v karte lanovky.</p></section>`;
 }
+/* ---------- Snowpark ---------- */
+
+function parkRunBtn(b, cls) { return MODE3D && parkCourse(b) ? `<button type="button" class="btn ${cls}" data-act="park-run" data-id="${b.id}">Zaskákať si</button>` : ''; }
+const pts = n => n.toLocaleString('sk-SK') + (n === 1 ? ' bod' : n > 1 && n < 5 ? ' body' : ' bodov');
+function parkCard(b) {
+  const bad = parkUpBad(b), jumps = PARK.plan[b.lv - 1].filter(k => typeof k === 'number').length, lv = PARK.shape[b.mn], c = Math.round(b.c), y = b.prev;
+  return `<div class="card${b._why ? ' alert' : ''}">
+    <h4>${parks().length > 1 ? esc(bName(b)) : 'Snowpark'}</h4>
+    <p class="sub">${PARK.n[b.lv - 1]} · ${jumps} ${jumps === 1 ? 'skok' : 'skoky'}, ${b.ln.length - 1 - jumps} boxy a zábradlia · ${km(b.ln.length - 1)}</p>
+    ${b._why ? `<p class="note"><b>${PARK_WHY[b._why]}</b>${b._why === 'snow' ? ` Treba ${PARK.snow[b.lv - 1]} cm, najslabšie miesto má ${Math.round(b._low)} cm. Pomôže snežné delo.` : ''}</p>` : ''}
+    <h5>Stav prekážok</h5>
+    <div class="moodline"><b data-live="sp-c"></b><span>${c >= 75 ? 'ako nové' : c >= 50 ? 'dobré' : c >= 30 ? 'rozbité' : 'nebezpečné'}</span></div>
+    <div class="moodbar"><i class="${c >= 65 ? 'hi' : c >= 45 ? 'mid' : 'lo'}" style="width:${c}%"></i></div>
+    <h5>Nočná úprava</h5>
+    <div class="seg" role="group" aria-label="Nočná úprava parku">
+      ${PARK.shape.map((q, k) => `<button type="button" data-act="park-shape" data-v="${k}" class="${k === b.mn ? 'on' : ''}" aria-pressed="${k === b.mn}">${q.n}</button>`).join('')}
+    </div>
+    <p class="note">${lv.d}${lv.c ? ' Stojí ' + fmt(lv.c * b.lv) + ' denne.' : ''}${lv.c && !RS.groomers ? ' <b>Bez ratraku zvládnu ľudia len polovicu práce.</b>' : ''}</p>
+    <h5>Dnes</h5>
+    <div class="row"><span>Jazdci v stredisku</span><span data-live="sp-g"></span></div>
+    <div class="row"><span>Jazdy parkom</span><span data-live="sp-n"></span></div>
+    ${y ? `<div class="row"><span>Včera</span><span>${y.n} jázd</span></div>` : ''}
+    <div class="row"><span>Úrazy dnes</span><span data-live="sp-h"></span></div>
+    <div class="row"><span>Prevádzka</span><span>${S.su ? '' : '−'}${fmt(bUpkeep(b))}</span></div>
+    <p class="note">Park nemá vlastný vstup. Zarába tým, že priláka jazdcov, ktorí si kúpia skipas a jedlo.</p>
+    ${S.su ? '' : `<h5>Rozšírenie</h5>${b.lv >= 3 ? '<p class="note">Park je najväčší, aký sa dá postaviť.</p>' : `
+    <p class="note">${PARK.n[b.lv]} park má ${PARK.seg[b.lv]} prekážok s väčšími skokmi a priláka viac jazdcov. Potrebuje ${PARK.snow[b.lv]} cm snehu.${bad && bad !== 'chýbajú peniaze' ? ' <b>Teraz sa nedá: ' + bad + '.</b>' : ''}</p>
+    <div class="btns"><button type="button" class="btn" data-act="park-up" ${bad ? 'disabled' : ''}>Rozšíriť za ${fmt(PARK.up[b.lv])}</button></div>`}`}
+    ${MODE3D && !S.su ? `<h5>Vlastná jazda</h5><div class="row"><span>Tvoj rekord</span><span>${b.rec ? pts(b.rec.p) : 'ešte žiadny'}</span></div>` : ''}
+    <div class="btns">${parkRunBtn(b, 'primary')}<button type="button" class="btn" data-act="toggle-b">${b.off ? 'Otvoriť' : 'Zavrieť'}</button><button type="button" class="btn" data-act="tech">O zariadení</button><button type="button" class="btn" data-act="demolish-sel">Zbúrať</button></div>
+  </div>`;
+}
+const parkRows = () => parks().filter(b => parkCourse(b)).map(b => `<div class="runrow"><div><i class="jacket" style="background:#8a5cf0"></i>${esc(parks().length > 1 ? bName(b) : 'Snowpark')}<small>${b.ln.length - 1} prekážok · ${b.rec ? 'tvoj rekord ' + pts(b.rec.p) : 'ešte bez rekordu'}</small></div>${parkRunBtn(b, 'primary')}</div>`).join('');
+
 let runFore = false, runEndT = 0, runLive = '';
 function runGo(c, slalom, fore, at) {
   if (!c) { toast('Táto zjazdovka je teraz zavretá.', 'warn'); return; }
@@ -663,7 +708,7 @@ function runGo(c, slalom, fore, at) {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();      // inak by medzerník stláčal tlačidlo
   if (tool.kind !== 'select') cancelTool();
   sel = null; runFore = !!fore && rdRace(); runEndT = 0;
-  myRun = rdStart(c, slalom, at, runObstacles());
+  myRun = rdStart(c, slalom, at, runObstacles(), parkAllFeats());
   runBuild(myRun);
   eyeOn({ me: 1 });
   $('mapframe').classList.add('run');
@@ -714,21 +759,39 @@ function runTick(dt) {
 }
 function runHud(stop) {
   const r = myRun, put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  put('run-t', rdTime(r).toFixed(1).replace('.', ',') + ' s');
-  put('run-g', !r.slalom ? 'voľná jazda' : r.st === 'done' ? 'v cieli' : r.gi < r.gates.length ? 'bránka ' + (r.gi + 1) + ' z ' + r.gates.length : 'do cieľa!');
+  if (r.c.park) {
+    const p = r.pts;
+    put('run-t', p.toLocaleString('sk-SK') + ' b.');
+    let i = 0;
+    for (const f of r.feats) if (r.c.park.ln[f.i] === idx(Math.floor(f.x), Math.floor(f.z)) && featAt(f, r.x, r.z).p > 0.9) i = Math.max(i, f.i + 1);
+    put('run-g', r.st === 'done' || i >= r.c.n ? 'v cieli' : 'prekážka ' + (i + 1) + ' z ' + r.c.n);
+  } else put('run-t', rdTime(r).toFixed(1).replace('.', ',') + ' s');
+  if (!r.c.park) put('run-g', !r.slalom ? 'voľná jazda' : r.st === 'done' ? 'v cieli' : r.gi < r.gates.length ? 'bránka ' + (r.gi + 1) + ' z ' + r.gates.length : 'do cieľa!');
   put('run-v', Math.round(r.v * RD.kmh) + ' km/h');
-  put('runmsg', stop && !modalOpen ? 'Pauza' : r.st === 'count' ? String(Math.max(1, Math.ceil(r.wait / RD.count * 3))) : r.msgT > 0 ? r.msg : r.st === 'done' ? '' : r.lost ? 'Vráť sa k bránke' : r.off ? 'Hlboký sneh' : '');
+  put('runmsg', stop && !modalOpen ? 'Pauza' : r.st === 'count' ? String(Math.max(1, Math.ceil(r.wait / RD.count * 3))) : r.air ? airText(r) : r.st === 'done' && !$('runend').hidden ? '' : r.msgT > 0 ? r.msg : r.st === 'done' ? '' : r.lost ? 'Vráť sa k bránke' : r.off ? 'Hlboký sneh' : '');
 }
+const airText = r => { const n = Math.round(Math.abs(r.sp) * 180 / Math.PI / 10) * 10; return (n >= 40 ? n + '°' : '') + (r.air.grab >= RP.grab ? ' grab' : ''); };
 function runBar() {
   const r = myRun, put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   if (!r) return;
-  put('eye-name', r.slalom ? (runFore ? 'Predjazdec' : 'Slalom') : 'Voľná jazda');
-  put('eye-state', matchMedia('(pointer: coarse)').matches ? 'Drž ľavú alebo pravú stranu, obe brzdia' : 'Šípky alebo A D zatáčajú, W zrýchli, S brzdí');
+  put('eye-name', r.c.park ? 'Snowpark' : r.slalom ? (runFore ? 'Predjazdec' : 'Slalom') : 'Voľná jazda');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  put('eye-state', r.c.park ? (touch ? 'Vo vzduchu: strana točí, obe sú grab' : 'Vo vzduchu: A D točí, W alebo S je grab') : touch ? 'Drž ľavú alebo pravú stranu, obe brzdia' : 'Šípky alebo A D zatáčajú, W zrýchli, S brzdí');
 }
 function runResult() {
   const r = myRun, box = $('runend'), row = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`;
   let h;
-  if (r.slalom) {
+  if (r.c.park) {
+    const q = parkFinish(r);
+    h = `<h3>${q.best ? (q.prev == null ? 'Prvý rekord v parku' : 'Nový rekord!') : 'Koniec parku'}</h3><div class="big">${pts(q.p)}</div>
+      ${row('Vydarené prekážky', r.tricks + ' z ' + r.c.n)}
+      ${r.bestT.p ? row('Najlepší trik', r.bestT.n + ' · ' + r.bestT.p) : ''}
+      ${q.prev == null ? '' : row(q.best ? 'Doterajší rekord' : 'Tvoj rekord', pts(q.prev))}
+      ${row('Domáci jazdec', pts(q.goal))}
+      ${r.falls ? row('Pády', r.falls) : ''}
+      <p class="note">${q.p >= q.goal ? 'Lepšie než domáci. V parku sa o tebe bude hovoriť.' : r.falls ? 'Rotáciu dokonči na násobok 180°, inak je z dopadu pád.' : 'Skús na väčšom skoku celú otočku a k nej grab. Opakovaný trik má menej bodov.'}</p>`;
+    saveLocal();
+  } else if (r.slalom) {
     const q = rdFinish(r, runFore), d = q.t - q.par;
     h = `<h3>${q.best ? (q.prev == null ? 'Prvý čas na tejto trati' : 'Nový najlepší čas!') : 'V cieli'}</h3><div class="big">${secs(q.t)}</div>
       ${r.miss ? row('Vynechané bránky', r.miss + ' · +' + r.miss * RD.miss + ' s') : row('Bránky', 'všetky')}
@@ -870,6 +933,7 @@ function selCard() {
   }
   const b = sel.o, B = BUILDINGS[b.type];
   if (!S.buildings.includes(b)) { sel = null; return ''; }
+  if (isPark(b)) return parkCard(b);
   if (B.cap) return foodCard(b);
   if (B.su) return summerCard(b);
   const use = { pozicovna: ['Požičaných', 'Tržba', 'rent'], skola: ['Lekcií', 'Tržba', 'school'], hotel: ['Ubytovaných', 'Tržba za noc', 'hotel'], parkovisko: ['Áut', '', ''] }[b.type];
@@ -1423,7 +1487,12 @@ function liveVals() {
   }
   else if (sel) {
     const b = sel.o, B = BUILDINGS[b.type], t = S.today;
-    if (B.cap) {
+    if (isPark(b)) {
+      v['sp-c'] = Math.round(b.c) + ' zo 100';
+      v['sp-g'] = String(skiers.reduce((a, s) => a + (s.fs ? 1 : 0), 0));
+      v['sp-n'] = String(bDay(b).n);
+      v['sp-h'] = String(t.hurt || 0);
+    } else if (B.cap) {
       const d = bDay(b);
       v['b-now'] = b.off ? 'zatvorené' : (b._occ || 0) + ' z ' + B.cap;
       v['b-n'] = String(d.n);
@@ -1563,6 +1632,11 @@ function panelAction(act, el) {
     case 'toggle-b':
       if (sel && sel.k === 'b') setBuildingOpen(sel.o, !!sel.o.off);
       break;
+    case 'park-run': { const b = S.buildings.find(o => o.id === Number(el.dataset.id)); if (b) runGo(parkCourse(b), false); return; }
+    case 'park-shape': if (sel && sel.k === 'b' && isPark(sel.o)) sel.o.mn = Number(el.dataset.v); break;
+    case 'park-up':
+      if (sel && sel.k === 'b' && isPark(sel.o) && parkUp(sel.o)) toast('Snowpark je väčší: ' + PARK.seg[sel.o.lv - 1] + ' prekážok.', 'good');
+      break;
     case 'run': runGo(rdCourse(liftById(Number(el.dataset.id)), Number(el.dataset.to)), el.dataset.v === '1', el.dataset.fore === '1'); return;
     case 'g-cab':
       if (sel && sel.k === 'b') selectGroomer(R3.groomers.findIndex(g => g.b === sel.o));
@@ -1666,6 +1740,7 @@ function showHelp() {
       <li><span><b>Lanovku postavíš dvoma klikmi.</b> Najprv dolná stanica, potom horná. Výkričník na stanici znamená, že od nej nevedie zjazdovka.</span></li>
       <li><span><b>Hostia chcú jesť, požičať si lyže a nečakať v rade.</b> Čo im chýba, nájdeš v karte Hostia.</span></li>
       ${MODE3D ? '<li><span><b>Zajazdi si s hosťami.</b> Klikni na lyžiara a uvidíš svah jeho očami. Ťahaním sa obzeráš, Esc ťa vráti na mapu. Po zatvorení lanoviek sa rovnako sadne do ratraka.</span></li><li><span><b>Zlyžuj si to sám.</b> V karte Stredisko alebo v karte lanovky vyber zjazdovku a choď slalom na čas. Zatáčaš šípkami alebo A a D, hore je zjazdový postoj, dole brzda. Na telefóne drž ľavú alebo pravú stranu obrazu, obe naraz brzdia.</span></li>' : ''}
+      <li><span><b>Postav snowpark.</b> Patrí na modrú alebo červenú zjazdovku a priláka snoubordistov. Nechaj vedľa neho voľný pruh, aby ho začiatočníci mohli obísť, a dávaj ho v noci upravovať.${MODE3D ? ' V jeho karte si môžeš zaskákať aj ty: vo vzduchu sa točíš šípkami a dopadnúť treba na násobok 180°.' : ''}</span></li>
       <li><span><b>Cenu skipasu určuješ ty.</b> Drahý skipas ľudí odradí, lacný stredisko neuživí.</span></li>
       <li><span><b>Občas sa niečo stane.</b> Výpadok prúdu, úraz či školský zájazd: hra sa zastaví a ty rozhodneš, čo s tým.</span></li>
       <li><span><b>Na strmých svahoch hrozia lavíny.</b> Po silnom snežení sa ráno rozhodneš, či ohrozené zjazdovky zavrieť, odstreliť sneh, alebo riskovať. Mapa Lavíny ukáže nebezpečné miesta a kam patria zábrany.</span></li>

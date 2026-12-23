@@ -135,6 +135,7 @@ function rebuildNav() {
       for (const r of l._routes) if (!seen.has(r.to)) { seen.add(r.to); stack.push(r.to); }
     }
   }
+  parkNav();
   nodeFood.clear();
   nodeFood.set(0, foodNear(BASE_PT.x, BASE_PT.y, 7));
   for (const l of S.lifts) {
@@ -156,7 +157,7 @@ const foodPrice = b => Math.round(BUILDINGS[b.type].price * foodLevel(b).k);
 const foodGoods = b => BUILDINGS[b.type].price * ECON.goodsShare * (1 - 0.03 * crew('kuchar'));                // suroviny na jedno jedlo
 /* Zatvorená prevádzka stojí menej; letné stavby v zime nestoja nič a požičovňa, škola a garáž v lete len tretinu. */
 const bSeason = b => (BUILDINGS[b.type].su ? (S.su ? 1 : 0) : S.su && (b.type === 'pozicovna' || b.type === 'skola' || b.type === 'ratrak') ? SU.idle : 1);
-const bUpkeep = b => Math.round(BUILDINGS[b.type].upkeep * (b.off ? 0.3 : 1) * bSeason(b));
+const bUpkeep = b => Math.round((isPark(b) ? (S.su ? 0 : parkCost(b)) : BUILDINGS[b.type].upkeep) * (b.off ? 0.3 : 1) * bSeason(b));
 const bDay = b => b.day || (b.day = { n: 0, inc: 0, full: 0 });     // pozor: b.x a b.y sú súradnice budovy
 const bProfit = (b, d) => Math.round(d.inc - d.n * foodGoods(b) - bUpkeep(b));
 function setFoodLevel(b, n) { b.pl = clamp(n, 0, 2); panelDirty = true; }
@@ -219,9 +220,10 @@ function resortStats() {
   const pk = projDraw();                            // Biely štít sa ráta ako ďalšie zjazdovky a lanovka
   if (pk.open) liftScore += pk.ps;
   const openX = openN + (pk.open && openN ? pk.px : 0);
-  const fair = Math.min(70 + (pk.open ? 6 : 0), (6.5 + 0.055 * openX + 0.9 * liftScore + 2.5 * variety) * (0.7 + S.rep / 100 * 0.6) * (1 + 0.01 * crew('zachranar')));
+  const fair = Math.min(70 + (pk.open ? 6 : 0), (6.5 + 0.055 * openX + 0.9 * liftScore + 2.5 * variety + parkStats().fair) * (0.7 + S.rep / 100 * 0.6) * (1 + 0.01 * crew('zachranar')));
+  const sp = parkStats();
   const st = {
-    total, openN, openX, pk, by, variety, liftScore, liftsOk, groomQ, fair,
+    sp, total, openN, openX, pk, by, variety, liftScore, liftsOk, groomQ, fair,
     parks: cnt('parkovisko'), hotels: cnt('hotel'), rentals: cnt('pozicovna'), cannons: cnt('delo'), schools: cnt('skola'), lights: cnt('svetlo'), groomers,
     parking: ECON.parkBase + ECON.parkAdd * cnt('parkovisko')
   };
@@ -381,6 +383,8 @@ function calcVisitors() {
   if (S.su) return summerVisitors();
   const df = dayFactor(S.day), pf = priceFactor();
   let pot = 18 + 1.7 * Math.pow(st.openX, 0.9) + 6 * st.liftScore + 18 * st.variety;
+  const ride = st.sp.draw;
+  pot += ride; t.fs = ride / pot;                  // aká časť hostí príde kvôli snowparku
   pot *= 0.3 + S.rep / 100 * 1.2;
   pot *= df * WEATHER[S.weather.type].vis;
   pot *= 0.3 + 0.7 * st.openN / Math.max(1, st.total);
@@ -524,6 +528,7 @@ function endDay() {
     tt.n += d.n; tt.inc += d.inc; tt.profit += pr; tt.days++;
   }
   if (S.su) funEvening();
+  parkEvening(w);
   evEvening();
   if (t.hotel) addInc('hotel', t.hotel * svcPrice('hotel'));
   const fx = fixedCosts();
@@ -611,6 +616,7 @@ const GOALS = [
   { id: 'g15', t: 'Prestav sedačku na odpojiteľnú', r: 8000, ok: () => S.lifts.some(l => liftHas(l, 'odpoj')) },
   { id: 'g8', t: 'Postav kabínkovú lanovku', r: 20000, ok: () => S.lifts.some(l => l.type === 'kabinka') },
   { id: 'g9', t: 'Privítaj 600 hostí za deň', r: 30000, ok: () => S.best.vis >= 600 },
+  { id: 'g25', t: 'Postav snowpark', r: 3000, ok: () => S.buildings.some(isPark) },
   { id: 'g13', t: 'Usporiadaj preteky o pohár doliny', r: 4000, ok: () => !!S.ev.race },
   { id: 'g16', t: 'Obsaď všetkých päť miest v tíme', r: 5000, ok: () => Object.keys(S.team.who).length >= 5 },
   { id: 'g17', t: 'Kúp konkurenčné stredisko', r: 25000, ok: () => !!(S.rival && S.rival.own) },
@@ -638,7 +644,7 @@ function checkGoals() {
 /* Zmena nálady hosťa s poznámkou o príčine (s.mf). Karta hosťa z toho ukazuje, čo mu deň robí a čo kazí. */
 const heatUse = new Float32Array(N);     // dnešné vyťaženie dlaždíc v hosťominútach (jazda aj rad pri lanovke)
 const heatMood = new Float32Array(N);    // dnešné zmeny nálady podľa miesta, kde k nim došlo
-const MOOD_RUN = { ride: 1, snow: 1, groom: 1, novel: 1 }, MOOD_START = { price: 1, rental: 1, school: 1, night: 1 };
+const MOOD_RUN = { park: 1, ride: 1, snow: 1, groom: 1, novel: 1 }, MOOD_START = { price: 1, rental: 1, school: 1, night: 1 };
 function mood(s, k, v) {
   if (!v) return;
   s.sat += v;
@@ -676,6 +682,7 @@ function spawn(bus) {
     mf: {}, tr: [], eve: nightNow, sp: { ticket: bus ? bus.pr : nightNow ? nightPrice() : S.price }, t0: S.clock, wt: 0, km: 0, meals: 0,           // príčiny nálady, útrata, príchod, čakanie, kilometre
     hg: !nightNow && guestBed()   // býva v hoteli (1) alebo v kúpeľoch (2)
   };
+  if (!bus && RS.sp.n && Math.random() < (S.today.fs || 0)) parkGuest(s);
   if (bus && bus.happy) mood(s, 'school', bus.happy);
   if (S.today.film) mood(s, 'event', S.today.film);
   const ratio = (bus ? bus.pr : S.price) / (s.eve ? nightFair : RS.fair);
@@ -722,7 +729,7 @@ function atNode(s, id) {
     return;
   }
   const hungry = s.hunger > 0.55;
-  const ws = ls.map(l => Math.max(0.05, liftScoreFor(s, l)) / (1 + liftWait(l) / 5) * (1 + liftComfort(l) * 0.3) * (hungry && l._topFood ? 3 : 1));
+  const ws = ls.map(l => Math.max(0.05, liftScoreFor(s, l)) / (1 + liftWait(l) / 5) * (1 + liftComfort(l) * 0.3) * (hungry && l._topFood ? 3 : 1) * (s.fs && l._park ? 6 : 1));
   const l = pickWeighted(ls, ws);
   const qp = queueSlot(l, l._queue.length + 1, s);
   walkTo(s, qp.x, qp.y, 'queue', l.id);
@@ -776,13 +783,15 @@ function chooseRoute(s, l) {
         for (const tl of nodeLifts(r.to)) mw = Math.min(mw, liftWait(tl));
         w /= 1 + mw / 8;
       }
+      if (s.fs && r.pk) w *= 8;
       return w;
     });
     pick = pickWeighted(rs, ws);
   }
-  const sx = pick.start % W, sy = (pick.start - sx) / W;
   s.rk = l.id * 1000 + pick.to;
-  walkTo(s, sx + 0.5, sy + 0.5, 'ski', { tile: pick.start, to: pick.to });
+  if (s.fs) parkAim(s, pick);
+  const start = s.fs && s.pb ? s.pb._st[l.id] : pick.start, sx = start % W, sy = (start - sx) / W;
+  walkTo(s, sx + 0.5, sy + 0.5, 'ski', { tile: start, to: pick.to });
 }
 
 function tryEat(s, x, y, resume, arg) {
@@ -890,6 +899,7 @@ function finishRun(s) {
     } else mood(s, 'ride', base * q * gq);
     if (!s.seen[s.rk] && s.novel < 5) { s.seen[s.rk] = 1; s.novel++; if (s.novel > 1) mood(s, 'novel', 2); }
     if (s.skill === 0 && crew('zachranar')) mood(s, 'safe', 0.08 * crew('zachranar'));
+    if (s.pw) { s.pw = 0; mood(s, 'parkway', -2.5); complain('parkway', s); }      // začiatočník sa parku nemal ako vyhnúť
     s.runs++; s.km += s.len;
     s.energy -= 0.02 + s.len * 0.005;
     if (s.skill === 0 && avg < 0.1) complain('hard', s);
@@ -908,20 +918,20 @@ function skiUpdate(s, dt) {
   heatUse[s.cur] += dt;
   while (budget > 1e-6 && guard++ < 12) {
     if (s.nxt < 0) {
-      const f = fields.get(s.to);
-      if (!f || f[s.cur] >= INF) {
+      const pn = s.pb ? parkNext(s) : -1, f = fields.get(s.to);
+      if (pn < 0 && (!f || f[s.cur] >= INF)) {
         if (!retarget(s)) { walkDown(s, false); return; }
         continue;
       }
-      if (f[s.cur] === 0) { finishRun(s); return; }
-      const cx = s.cur % W, cy = (s.cur - cx) / W, ec = elev[s.cur], fc = f[s.cur], v = guestVal(s);
-      let pick = -1, tot = 0;
-      for (const [dx, dy] of NB) {
+      if (pn < 0 && f[s.cur] === 0) { finishRun(s); return; }
+      const cx = s.cur % W, cy = (s.cur - cx) / W, ec = elev[s.cur], v = guestVal(s);
+      let pick = pn, tot = 0;
+      if (pn < 0) for (const [dx, dy] of NB) {
         const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
         const n = ny * W + nx;
-        if (!openT[n] || f[n] >= fc || elev[n] > ec + EPS) continue;
-        const w = (f[n] === fc - 1 ? 1 : 2.5) * Math.max(0.15, 1 + v[diff[n]]);
+        if (!openT[n] || f[n] >= f[s.cur] || elev[n] > ec + EPS) continue;
+        const w = (f[n] === f[s.cur] - 1 ? 1 : 2.5) * Math.max(0.15, 1 + v[diff[n]]) * (parkT[n] ? 0.006 : 1);      // kto do parku nejde, obíde ho
         tot += w;
         if (Math.random() * tot < w) pick = n;
       }
@@ -933,6 +943,7 @@ function skiUpdate(s, dt) {
       s.nxt = pick; s.p = 0;
       s.seg = (pick % W !== cx && Math.floor(pick / W) !== cy) ? 1.414 : 1;
       if (diff[pick] === 2 && s.skill === 0 && !s.k) s.seg *= 1.8;
+      if (parkT[pick] && s.skill === 0 && !s.k) s.pw = 1;
       s.val += v[diff[pick]]; s.len++; s.tr.push(pick);
       s.q += S.su ? 1 : clamp((snowDepth(pick) - 10) / 25, 0.25, 1);
     }
@@ -942,14 +953,14 @@ function skiUpdate(s, dt) {
   }
   const a = s.cur, b = s.nxt < 0 ? s.cur : s.nxt;
   const ax = a % W + 0.5, ay = Math.floor(a / W) + 0.5, bx = b % W + 0.5, by = Math.floor(b / W) + 0.5;
-  const carve = Math.sin(s.ph + (s.len + s.p) * 2.3) * (s.k && s.k !== 'bic' ? 0.08 : 0.2);
+  const carve = Math.sin(s.ph + (s.len + s.p) * 2.3) * (s.pb && s.pi > 0 ? 0 : s.k && s.k !== 'bic' ? 0.08 : 0.2);
   const dx = bx - ax, dy = by - ay, dl = Math.hypot(dx, dy) || 1;
   s.x = ax + dx * s.p - dy / dl * carve;
   s.y = ay + dy * s.p + dx / dl * carve;
 }
 
 function updateSkier(s, dt) {
-  s.hunger += dt / ECON.hungerMinutes;
+  s.hunger += dt / ECON.hungerMinutes * (s.fs ? 1.3 : 1);
   s.energy -= dt / 700;
   if (s.hunger > 0.95) {
     mood(s, 'hungry', -0.04 * dt);
@@ -1083,7 +1094,7 @@ function liftCheck(type, x1, y1, x2, y2) {
   const bad = msg => ({ ok: false, msg, cost, len });
   if (x1 === x2 && y1 === y2) return bad('vyber miesto hornej stanice');
   if (tileObj[idx(x2, y2)]) return bad('miesto je obsadené');
-  for (const b of S.buildings) if (b.type !== 'parkovisko' && distSeg(b.x + 0.5, b.y + 0.5, x1 + 0.5, y1 + 0.5, x2 + 0.5, y2 + 0.5) < 0.62) return bad('trasa vedie cez budovu');
+  for (const b of S.buildings) if (b.type !== 'parkovisko') for (const i of b.ln || [idx(b.x, b.y)]) if (distSeg(i % W + 0.5, Math.floor(i / W) + 0.5, x1 + 0.5, y1 + 0.5, x2 + 0.5, y2 + 0.5) < 0.62) return bad('trasa vedie cez ' + (b.ln ? 'snowpark' : 'budovu'));
   if (len < 2.5) return bad('príliš krátka trasa');
   if (len > T.maxLen) return bad('príliš dlhá trasa, najviac ' + T.maxLen * TILE_M + ' m');
   if (elev[idx(x2, y2)] - elev[idx(x1, y1)] < 0.035) return bad('horná stanica musí stáť vyššie');
@@ -1112,6 +1123,7 @@ function buildLift(type, x1, y1, x2, y2) {
 
 function placeCheck(type, x, y) {
   const B = BUILDINGS[type], i = idx(x, y);
+  if (type === 'snowpark') { const bad = parkBad(x, y, PARK.seg[0]); return bad ? { ok: false, msg: bad } : S.money < B.cost ? { ok: false, msg: 'chýbajú peniaze' } : { ok: true }; }
   if (tileObj[i]) return { ok: false, msg: 'miesto je obsadené' };
   if (S.piste[i]) return { ok: false, msg: 'budova nemôže stáť na zjazdovke' };
   if (B.steep && slopeP[i] < B.steep) return { ok: false, msg: 'svah je tu príliš mierny, lavína sa tu neodtrhne' };
@@ -1126,6 +1138,7 @@ function placeCheck(type, x, y) {
 function placeBuilding(type, x, y) {
   if (!placeCheck(type, x, y).ok) return null;
   const b = { id: S.nextId++, type, x, y, _occ: 0, _served: 0 };
+  if (type === 'snowpark') parkInit(b);
   S.buildings.push(b);
   spend(BUILDINGS[type].cost);
   undoPush({ k: 'b+', b, c: BUILDINGS[type].cost });
@@ -1150,7 +1163,8 @@ function removeBuilding(b) {
   for (const s of skiers) {
     if (s.arg === b && (s.st === 'eat' || s.st === 'fun' || (s.st === 'walk' && (s.then === 'eat' || s.then === 'fun')))) resumeAfterFood(s);
   }
-  const back = Math.round(BUILDINGS[b.type].cost * 0.3);
+  if (isPark(b)) parkLeave(b);
+  const back = Math.round((b.cost || BUILDINGS[b.type].cost) * 0.3);
   S.money += back;
   rebuildTileObj();
   navDirty = true;
@@ -1222,7 +1236,7 @@ const LOAN_STEP = 10000;
 function loanMax() {
   let assets = 0;
   for (const l of S.lifts) assets += l.cost || 0;
-  for (const b of S.buildings) assets += BUILDINGS[b.type].cost;
+  for (const b of S.buildings) assets += b.cost || BUILDINGS[b.type].cost;
   assets += projPaid();
   return Math.min(ECON.loanCap, Math.floor((ECON.loanBase + ECON.loanShare * assets) / LOAN_STEP) * LOAN_STEP);
 }

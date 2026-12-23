@@ -314,6 +314,12 @@ function drawBuilding(c, type, cx, by, s) {
       c.fillStyle = '#2a3442';
       c.beginPath(); c.ellipse(cx + s * 0.16, by - s * 0.58, s * 0.07, s * 0.12, -0.5, 0, 6.3); c.fill();
       break;
+    case 'snowpark':
+      c.fillStyle = '#e9f1fa'; c.strokeStyle = '#2b6fe0'; c.lineWidth = Math.max(1, s * 0.05);
+      c.beginPath(); c.moveTo(cx - s * 0.44, by - s * 0.05); c.quadraticCurveTo(cx - s * 0.05, by - s * 0.08, cx + s * 0.08, by - s * 0.42); c.lineTo(cx + s * 0.16, by - s * 0.05); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = '#f0702c'; c.lineWidth = Math.max(1, s * 0.07);
+      c.beginPath(); c.moveTo(cx + s * 0.2, by - s * 0.24); c.lineTo(cx + s * 0.46, by - s * 0.24); c.moveTo(cx + s * 0.26, by - s * 0.24); c.lineTo(cx + s * 0.26, by - s * 0.04); c.moveTo(cx + s * 0.4, by - s * 0.24); c.lineTo(cx + s * 0.4, by - s * 0.04); c.stroke();
+      break;
     case 'zabrana':
       c.strokeStyle = '#7a4a2a'; c.lineWidth = Math.max(1, s * 0.06);
       for (const q of [0.62, 0.2]) {
@@ -728,9 +734,10 @@ function drawStatic() {
     for (const b of S.buildings) {
       if (b.y !== y) continue;
       if (!MODE3D || b.type === 'parkovisko') drawBuilding(c, b.type, (b.x + 0.5) * s, (b.y + 0.92) * s, s);
-      else if (b.type !== 'delo' && b.type !== 'svetlo' && b.type !== 'zabrana') boxShadow(c, (b.x + 0.14) * s, (b.x + 0.86) * s, (b.y + 0.8) * s, s * (b.type === 'hotel' ? 1.1 : 0.6));
+      else if (b.type !== 'delo' && b.type !== 'svetlo' && b.type !== 'zabrana' && b.type !== 'snowpark') boxShadow(c, (b.x + 0.14) * s, (b.x + 0.86) * s, (b.y + 0.8) * s, s * (b.type === 'hotel' ? 1.1 : 0.6));
     }
   }
+  if (!MODE3D) for (const b of parks()) b.ln.forEach((i, k) => { if (k && k < b.ln.length - 1) drawBuilding(c, 'snowpark', (i % W + 0.5) * s, (Math.floor(i / W) + 0.92) * s, s); });
   if (MODE3D) {
     /* tieň lana a staníc; samotná lanovka je model */
     c.strokeStyle = bakeShade ? 'rgba(24,40,90,.2)' : 'rgba(24,40,90,0)'; c.lineWidth = s * 0.1; c.lineCap = 'round';
@@ -905,7 +912,16 @@ function drawOverlay(c, s, lab, ghost) {
       c.setLineDash([]);
       c.strokeRect(l.x1 * s, l.y1 * s, s, s); c.strokeRect(l.x2 * s, l.y2 * s, s, s);
     } else if (sel.k === 'b') {
-      c.strokeRect(sel.o.x * s, sel.o.y * s, s, s);
+      if (sel.o.ln) {                                                  // snowpark: len vonkajší obrys všetkých dielov
+        const on = new Set(sel.o.ln);
+        c.beginPath();
+        for (const i of sel.o.ln) {
+          const x = i % W, y = (i - x) / W;
+          for (const [dx, dy, ax, ay, bx, by] of [[0, -1, 0, 0, 1, 0], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1], [1, 0, 1, 0, 1, 1]]) if (!on.has(idx(x + dx, y + dy))) { c.moveTo((x + ax) * s, (y + ay) * s); c.lineTo((x + bx) * s, (y + by) * s); }
+        }
+        c.stroke();
+      }
+      else c.strokeRect(sel.o.x * s, sel.o.y * s, s, s);
       const R = BUILDINGS[sel.o.type].radius;
       if (R) { c.beginPath(); c.arc((sel.o.x + 0.5) * s, (sel.o.y + 0.5) * s, R * s, 0, 6.3); c.stroke(); }
     }
@@ -937,6 +953,10 @@ function drawOverlay(c, s, lab, ghost) {
       }
     } else if (tool.kind === 'build') {
       const chk = placeCheck(tool.type, hx, hy), B = BUILDINGS[tool.type];
+      if (tool.type === 'snowpark' && S.piste[hi]) {                 // ktoré diely park zaberie
+        c.fillStyle = chk.ok ? 'rgba(53,194,121,.35)' : 'rgba(255,90,74,.3)';
+        for (const i of parkLine(hx, hy, PARK.seg[0])) c.fillRect((i % W) * s, Math.floor(i / W) * s, s, s);
+      }
       if (ghost) {
         c.globalAlpha = 0.75;
         drawBuilding(c, tool.type, (hx + 0.5) * s, (hy + 0.92) * s, s);

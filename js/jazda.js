@@ -25,7 +25,7 @@ const rdOpen = (x, z, m) => { const a = Math.floor(x), b = Math.floor(z); return
 /* Najkratšia cesta dolu, ktorá sa drží v strede zjazdovky, nie pri kraji. */
 function rdTiles(start, f) {
   let layer = new Map([[start, { c: 0, p: null, i: start }]]);
-  const edge = i => { const x = i % W, y = (i - x) / W; return (inMap(x - 1, y) && openT[i - 1] ? 0 : 0.12) + (inMap(x + 1, y) && openT[i + 1] ? 0 : 0.12); };
+  const edge = i => { const x = i % W, y = (i - x) / W; return (parkT[i] ? 2 : 0) + (inMap(x - 1, y) && openT[i - 1] ? 0 : 0.12) + (inMap(x + 1, y) && openT[i + 1] ? 0 : 0.12); };
   for (let d = f[start]; d > 0; d--) {
     const nx = new Map();
     for (const [c, o] of layer) {
@@ -106,7 +106,7 @@ function rdMake(l, to, r) {
 /* ---------- Pohyb ---------- */
 
 /* Nová jazda. c = trať, slalom = bránky a čas; at = { x, z, h } preberá riadenie od hosťa uprostred svahu. */
-function rdStart(c, slalom, at, ob) {
+function rdStart(c, slalom, at, ob, feats) {
   const s = at || { x: c.L[0][0], z: c.L[0][1], h: c.h };
   const grid = new Map();
   for (const o of ob || []) {
@@ -114,7 +114,8 @@ function rdStart(c, slalom, at, ob) {
     for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const k = Math.floor(o[0]) + a + ',' + (Math.floor(o[1]) + b); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); }
   }
   return {
-    c, slalom: !!slalom, x: s.x, z: s.z, h: s.h, d: s.h, v: at ? 0.8 : 0, w: 0, st: slalom ? 'count' : 'go', t: 0, wait: slalom ? RD.count : 0,
+    c, slalom: !!slalom, x: s.x, z: s.z, h: s.h, d: s.h, v: at ? 0.8 : 0, w: 0, st: slalom || (c.park && !at) ? 'count' : 'go', t: 0, wait: slalom || c.park ? RD.count : 0,
+    feats: feats || [], y: 0, sp: 0, air: null, rail: null, bal: 0, pts: 0, tricks: 0, done: {}, bestT: { n: '', p: 0 },      // snowpark
     gates: slalom ? c.gates.map(g => ({ ...g })) : [], gi: 0, miss: 0, fall: 0, falls: 0, bump: at ? 2 : 0, top: 0, skid: 0, off: false, lost: false, msg: '', msgT: 0, open: openT.slice(), grid
   };
 }
@@ -141,6 +142,7 @@ function rdStep(r, inp, dt, people) {
   const done = r.st === 'done';
   if (r.st === 'go') r.t += dt;
   if (r.fall > 0) { r.fall -= dt; r.v = 0; r.w = 0; r.d = r.h; return; }
+  if (r.feats.length && rdParkStep(r, inp, dt)) return;
   const ox = r.x, oz = r.z, sn = rdSnow(r), i = idx(clamp(Math.floor(r.x), 0, W - 1), clamp(Math.floor(r.z), 0, H - 1));
   const thin = sn ? clamp((28 - snowDepth(i)) / 14, 0, 1) : 0, brake = done || inp.brake, tuck = r.tuck = !!inp.tuck && !brake, steer = done ? 0 : clamp(inp.steer, -1, 1);
   r.w += (steer - r.w) * Math.min(1, dt * (steer * r.w < 0 || !steer ? RD.ease[1] : RD.ease[0]));      // krátky stlak = malý oblúk
@@ -161,6 +163,7 @@ function rdStep(r, inp, dt, people) {
   if (!brake && r.v < 0.45) r.v = Math.min(0.45, r.v + 1.4 * dt);                      // odpichovanie palicami: nikde sa nedá uviaznuť
   if (r.v > r.top) r.top = r.v;
   r.x = clamp(r.x + sh * r.v * dt, 0.3, W - 0.3); r.z = clamp(r.z + ch * r.v * dt, 0.3, H - 0.3);
+  if (r.feats.length) rdParkHit(r, ox, oz);
   if (done) return;
   /* náraz do stromu, skaly, stĺpa alebo stavby */
   for (const o of r.grid.get(Math.floor(r.x) + ',' + Math.floor(r.z)) || []) {
@@ -186,6 +189,10 @@ function rdStep(r, inp, dt, people) {
     if (lat != null && !far(r.c.end, lat)) { r.st = 'done'; return; }
     const g = r.gates[r.gi] || r.c.end, back = (r.x - g.x) * Math.sin(g.h) + (r.z - g.z) * Math.cos(g.h);
     r.lost = back > 0.25;                                                             // minul bránku ďaleko od trate
+  } else if (r.c.park) {
+    const lat = rdCross(r.c.end, ox, oz, r.x, r.z), e = r.c.end;
+    if ((lat != null && !far(e, lat)) || (r.x - e.x) * Math.sin(e.h) + (r.z - e.z) * Math.cos(e.h) > 0 && Math.hypot(r.x - e.x, r.z - e.z) < 2.5) r.st = 'done';
+    else if (sn === 0 && !rdOpen(ox, oz, r.open) && fields.get(0)[idx(Math.floor(r.x), Math.floor(r.z))] === 0) r.st = 'done';
   } else {
     const j = idx(Math.floor(r.x), Math.floor(r.z)), f = fields.get(r.c.to);
     if (f && f[j] === 0) r.st = 'done';

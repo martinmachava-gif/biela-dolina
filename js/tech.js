@@ -95,6 +95,21 @@ const TECH = {
     ],
     game: 'V hre jedna stavba zastupuje celú vetvu zasnežovania s niekoľkými delami. Do −2 °C stojí, od −2 °C pridá 7 cm za noc, od −5 °C 10 cm a od −8 °C 13 cm.'
   },
+  snowpark: {
+    full: 'Snowpark', cls: 'skoky, boxy a zábradlia z upraveného snehu',
+    rows: [
+      ['Veľkosť skokov', 'od S po XL, podľa dĺžky preletu'],
+      ['Prelet', 'začiatočnícke do 5 m, veľké aj 20 m'],
+      ['Tvar', 'nájazd, odraz, stôl a dopad v sklone svahu'],
+      ['Úprava', 'ratrak s naklápacou radlicou a hrable']
+    ],
+    info: [
+      'Skok má štyri časti: nájazd, na ktorom jazdec naberie rýchlosť, odraz, rovný stôl a šikmý dopad. Bezpečný je vtedy, keď jazdec doletí až na dopad. Kto ide pomaly, padne na stôl, kto prirýchlo, preletí na rovinu.',
+      'Najviac snehu spotrebuje stavba na začiatku sezóny, preto parky vznikajú s pomocou technického snehu. O tvar sa potom starajú ľudia s hrabľami, ktorým sa hovorí shaperi, a najväčšie kusy formuje ratrak.',
+      'V parku platia vlastné pravidlá: najprv si ho prejsť, začať na najmenších prekážkach, z dopadu hneď odísť a pred jazdou dať znamenie ostatným.'
+    ],
+    game: 'V hre park stojí na dieloch zjazdovky a má tri veľkosti. Stav prekážok kazia jazdy, sneženie aj odmäk a nočná úprava ho vracia. V rozbitom parku je úrazov mnohonásobne viac. Na väčšie skoky treba hrubší sneh.'
+  },
   zabrana: {
     full: 'Snehové mosty', cls: 'trvalá protilavínová ochrana v odtrhovom pásme',
     rows: [
@@ -220,7 +235,7 @@ const TECH = {
   }
 };
 
-const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'zabrana', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba', 'bikepark', 'vyhliadka', 'lanpark'];
+const TECH_ORDER = ['piste', 'vlek', 'sedacka', 'kabinka', 'modern', 'delo', 'ratrak', 'svetlo', 'snowpark', 'zabrana', 'pozicovna', 'skola', 'parkovisko', 'hotel', 'bufet', 'koliba', 'bikepark', 'vyhliadka', 'lanpark'];
 const techName = k => (LIFT_TYPES[k] || BUILDINGS[k] || TECH[k]).name;
 
 /* Skutočná predloha lanovky aj s tým, čo sa na nej zmodernizovalo. */

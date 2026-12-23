@@ -128,6 +128,10 @@ const BUILDINGS = {
     name: 'Lavínové zábrany', cost: 6000, upkeep: 0, radius: 2.3, steep: 30,
     desc: 'Oceľové mosty zakotvené nad zjazdovkou zadržia sneh skôr, než sa odtrhne. V dosahu takmer odstránia riziko lavíny. Patria na strmý svah.'
   },
+  snowpark: {
+    name: 'Snowpark', cost: 9000, upkeep: 0,
+    desc: 'Skoky, boxy a zábradlia priamo na modrej alebo červenej zjazdovke. Priláka snoubordistov a mladých lyžiarov, ktorí viac jedia. Klikni na horný diel, zaberie štyri diely smerom dolu a dá sa rozšíriť. Potrebuje aspoň 30 cm snehu a pravidelnú úpravu.'
+  },
   ratrak: {
     name: 'Ratraky', cost: 16000, upkeep: 350,
     desc: 'Garáž so snežným pásovým vozidlom. Upraví každú noc ďalších 50 dielov zjazdoviek. Upravený svah hostí viac baví.'
@@ -339,7 +343,7 @@ function isVillage(x, y) { return Math.abs(x - BASE.x) <= 2 && Math.abs(y - BASE
 function rebuildTileObj() {
   tileObj.fill(null);
   for (let y = BASE.y - 1; y <= BASE.y + 1; y++) for (let x = BASE.x - 2; x <= BASE.x + 2; x++) tileObj[idx(x, y)] = { k: 'v' };
-  for (const b of S.buildings) tileObj[idx(b.x, b.y)] = { k: 'b', o: b };
+  for (const b of S.buildings) for (const i of b.ln || [idx(b.x, b.y)]) tileObj[i] = { k: 'b', o: b };      // snowpark zaberá viac dielov
   for (const l of S.lifts) {
     tileObj[idx(l.x1, l.y1)] = { k: 'l', o: l };
     tileObj[idx(l.x2, l.y2)] = { k: 'l', o: l, top: true };

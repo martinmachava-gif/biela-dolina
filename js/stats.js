@@ -13,6 +13,7 @@ const BRANCHES = {
   lift: ['Skipasy a lanovky', ['ticket'], ['lifts', 'repairs', 'pistes', 'snow'], ['ratrak', 'delo']],
   night: ['Večerné lyžovanie', ['night'], ['light'], ['svetlo']],
   food: ['Občerstvenie', ['food'], ['goods'], ['bufet', 'koliba']],
+  sp: ['Snowpark', [], [], ['snowpark']],
   rental: ['Požičovňa', ['rental'], [], ['pozicovna']],
   school: ['Lyžiarska škola', ['school'], [], ['skola']],
   hotel: ['Hotel', ['hotel'], [], ['hotel']],

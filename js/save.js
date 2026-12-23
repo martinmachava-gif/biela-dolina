@@ -67,7 +67,10 @@ function cleanSave(raw) {
   for (const b of d.buildings) {
     if (!fresh(b) || !has(BUILDINGS, b.type) || !okPlace(b.x, b.y)) return null;
     if (b.pl != null && ![0, 1, 2].includes(b.pl)) delete b.pl;
+    if (b.type !== 'snowpark') { delete b.ln; delete b.cost; }
   }
+  const inPark = new Set();
+  d.buildings = d.buildings.filter(b => b.type !== 'snowpark' || (cleanPark(b, d.piste) && b.ln.every(i => !inPark.has(i) && inPark.add(i))));
   d.nextId = Math.max(Math.round(d.nextId), ...ids, 0) + 1;
   if (!okWeather(d.weather)) return null;
   d.fc = Array.isArray(d.fc) && d.fc.every(okWeather) ? d.fc.slice(0, 3) : null;

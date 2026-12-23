@@ -14,6 +14,7 @@ Budovateľská hra o lyžiarskom stredisku, ktorá beží priamo v prehliadači.
 - **Sneh a počasie:** prírodný sneh, odmäk, zasnežovanie podľa mrazu, nočná úprava zjazdoviek ratrakmi.
 - **Pohľad očami hosťa:** klik na lyžiara prenesie kameru do jeho očí, na zjazdovke aj na lanovke. Večer sa dá sadnúť do kabíny ratraka.
 - **Vlastná jazda:** na každej otvorenej zjazdovke sa dá ísť slalom na čas alebo voľná jazda. Upravený svah drží, na rozbitom to hádže. V deň pretekov môže hráč ísť ako predjazdec.
+- **Snowpark:** skoky, boxy a zábradlia na kuse zjazdovky, v troch veľkostiach. Priláka snoubordistov a mladších lyžiarov, potrebuje dosť snehu a pravidelnú úpravu, inak pribúda úrazov. Hráč si ho môže zaskákať sám na body.
 - **Lavíny:** po silnom snežení rastie na strmých svahoch nebezpečenstvo v piatich stupňoch. Hráč zjazdovky zavrie, dá sneh odstreliť, alebo riskuje. Natrvalo pomôžu zábrany.
 - **Udalosti:** výpadok prúdu, školský zájazd, preteky a ďalšie. Hráč sa rozhodne a následky trvajú aj niekoľko dní.
 - **Zvuky** vetra, fujavice, dažďa a ratraku zo skutočných nahrávok.
@@ -45,6 +46,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 - Myš: ťahanie posúva mapu, koliesko približuje, pravé tlačidlo otáča.
 - Klávesy: `W A S D` posun, `Q E` otáčanie, `R F` priblíženie, medzerník pauza, `1` až `5` rýchlosť, `M` zvuk, `Esc` zruší nástroj, `Ctrl Z` alebo `Cmd Z` vráti posledný krok.
 - Vlastná jazda: šípky alebo `A D` zatáčajú, `W` je zjazdový postoj, `S` brzda, `R` štart odznova, `Esc` späť na mapu. Na telefóne sa zatáča držaním ľavej alebo pravej strany obrazu, obe naraz brzdia.
+- V snowparku: vo vzduchu `A D` točia, `W` alebo `S` je grab. Na boxe a zábradlí sa rovnakými klávesmi drží rovnováha.
 - Dotyk: jeden prst posúva mapu, dva prsty približujú a otáčajú. Pri stavaní ťuknutím vyberieš miesto a potvrdíš ho tlačidlom Postaviť.
 - Telefón a úzke okno: mapa je cez celú plochu, karty sa vysúvajú z lišty dole a podrobnosti sa rozbalia šípkou vpravo hore.
 
@@ -66,6 +68,7 @@ Hra si z internetu načíta knižnicu three.js (cdnjs) a písma (Google Fonts). 
 | `js/scenario.js` | scenáre, úlohy a výsledky |
 | `js/laviny.js` | lavínové nebezpečenstvo, uzávery a zábrany |
 | `js/jazda.js` | vlastná jazda: trať s bránkami, pohyb na lyžiach a časy |
+| `js/park.js` | snowpark: prekážky, jazdci, údržba, skoky a triky vo vlastnej jazde |
 | `js/medaily.js` | tri úlohy pre každú horu a získané medaily |
 | `js/save.js` | uložené hry, prenos a kontrola cudzích súborov |
 | `js/mobile.js` | rozloženie pre telefón: vysúvacie karty a stavanie prstom |

@@ -93,6 +93,7 @@ if (MODE3D) (() => {
   const SNOW = '#f5f8fc', GLASS = '#4b6587';
   /* Táto verzia three.js drží jeden program na materiál, preto majú hromadné modely vlastné materiály. */
   const matV = new T.MeshLambertMaterial({ vertexColors: true });
+  const matPark = new T.MeshLambertMaterial({ vertexColors: true });            // skoky pod stožiarmi, večer sa rozsvietia so svahom
   const matI = new T.MeshLambertMaterial({ vertexColors: true }), matIC = new T.MeshLambertMaterial({ vertexColors: true });
   const matGhost = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false });
   const matWin = new T.MeshBasicMaterial({ color: GLASS });
@@ -236,6 +237,11 @@ if (MODE3D) (() => {
           for (let k = 0; k < 6; k++) m.box('#7d5238', 1, 0.026, 0.02, 0, 0.015 + k * 0.042, z - 0.075 + k * 0.014, 0, 0.3);
           m.box(SNOW, 0.96, 0.16, 0.2, 0, 0.02, z - 0.17, 0, 0.55); m.box('#e4ecf5', 0.9, 0.08, 0.16, 0.02, 0.1, z - 0.13, 0, 0.5);
         }
+        break;
+      case 'snowpark':                                                           // len náhľad pod kurzorom, skutočný park kopíruje svah
+        for (let k = 0; k < 6; k++) m.box(k === 5 ? '#2f78e6' : '#fbfdff', 0.32, 0.03 + k * k * 0.006, 0.07, 0, 0.015 + k * k * 0.003, -0.32 + k * 0.07);
+        m.box('#f0702c', 0.1, 0.04, 0.34, 0, 0.04, 0.3);
+        for (const s of [-1, 1]) { m.tube('#e8edf4', 0.008, 0.3 * s, 0, -0.35, 0.3 * s, 0.45, -0.35); m.box('#8a5cf0', 0.1, 0.24, 0.006, 0.36 * s, 0.31, -0.35); }
         break;
       case 'svetlo':
         m.cyl('#59636f', 0.028, 1.25, 0, 0.625, 0);
@@ -770,7 +776,7 @@ if (MODE3D) (() => {
   lcv.width = W * 8; lcv.height = H * 8;
   const lctx = lcv.getContext('2d'), litTex = new T.CanvasTexture(lcv);
   const matLit = new T.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false });
-  const FLAT = { delo: 1, parkovisko: 1, svetlo: 1, zabrana: 1 };      // stoja priamo na svahu, bez základu
+  const FLAT = { snowpark: 1, delo: 1, parkovisko: 1, svetlo: 1, zabrana: 1 };      // stoja priamo na svahu, bez základu
   let ground = null, overlay = null, outer = null, litMesh = null, shadowMesh = null;
 
   const OX0 = -24, OX1 = W + 24, OZ0 = -20, OZ1 = H + 18;
@@ -909,6 +915,10 @@ if (MODE3D) (() => {
   const skBody = instanced(SK.body, 1400, true), skGear = instanced(SK.gear, 1400, false), skHelm = instanced(SK.helmet, 1400, true), skPant = instanced(SK.pants, 1400, true);
   const ownSki = new T.Mesh(SK.own, matV);
   ownSki.matrixAutoUpdate = false; ownSki.frustumCulled = false; ownSki.visible = false; scene.add(ownSki);
+  const boardGeo = (() => { const m = new Mdl(); m.box('#ffffff', 0.044, 0.007, 0.13, 0, 0.006, 0); for (const s of [-1, 1]) { m.box('#ffffff', 0.036, 0.007, 0.03, 0, 0.0095, s * 0.076, 0, s * -0.25); m.box('#39424f', 0.05, 0.012, 0.02, 0, 0.015, s * 0.035); } return m.geo(); })();
+  const skBoard = instanced(boardGeo, 1400, true), ownBoard = new T.Mesh(boardGeo, new T.MeshLambertMaterial({ vertexColors: true, color: '#8a5cf0' }));
+  ownBoard.matrixAutoUpdate = false; ownBoard.frustumCulled = false; ownBoard.visible = false; scene.add(ownBoard);
+  const BOARDS = ['#8a5cf0', '#f0702c', '#12998a', '#20262f', '#e0559f', '#ffc41a'];
   const HELMETS = ['#20262f', '#f4f6f9', '#20262f', '#d8453a', '#2f6fd0', '#f4f6f9', '#3a4350', '#e9b522', '#8d4bc2'], PANTS = ['#2b3341', '#20252e', '#39465c', '#5a5f68', '#8a7a5e', '#2b3341', '#7d2f36', '#25507c'];
   const SG = summerGeos();
   const suHike = instanced(SG.hike, 1400, false), suRider = instanced(SG.rider, 1400, false), suBike = instanced(SG.bike, 1400, true);
@@ -1089,6 +1099,65 @@ if (MODE3D) (() => {
     return y;
   }
 
+  /* ---------- Snowpark ---------- */
+
+  /* Snehová prekážka, ktorá kopíruje svah: hf(p) je výška nad ním, p ide od p0 po p1. */
+  function snowRamp(m, f, p0, p1, hf, w, ox, oz, mark) {
+    const n = Math.max(3, Math.round((p1 - p0) * f.len / 0.035)), a = new T.Vector3(), b = new T.Vector3(), nn = new T.Vector3(), top = new T.Color('#fbfdff'), side = new T.Color('#dbe6f4'), dye = new T.Color('#2f78e6');
+    const row = p => {
+      const h = Math.max(0, hf(p)), x = f.x + f.ux * p * f.len, z = f.z + f.uz * p * f.len, sl = 0.03 + h * 0.55;
+      return [-w - sl, -w, w, w + sl].map((l, i) => { const px = x + f.uz * l, pz = z - f.ux * l; return new T.Vector3(px - ox, hW(px, pz) + (i === 1 || i === 2 ? h + 0.004 : -0.03), pz - oz); });
+    };
+    const tri = (A, B, C, c) => {
+      nn.crossVectors(a.subVectors(B, A), b.subVectors(C, A)).normalize();
+      if (nn.y < 0 && c !== null) { const t = B; B = C; C = t; nn.negate(); }
+      for (const q of [A, B, C]) { m.p.push(q.x, q.y, q.z); m.n.push(nn.x, nn.y, nn.z); m.c.push(c.r, c.g, c.b); }
+    };
+    const R = [];
+    for (let i = 0; i <= n; i++) R.push(row(lerp(p0, p1, i / n)));
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      const c = k !== 1 ? side : mark && (mark > 0 ? i === n - 1 : i === 0) ? dye : top;
+      tri(R[i][k], R[i + 1][k], R[i + 1][k + 1], c); tri(R[i][k], R[i + 1][k + 1], R[i][k + 1], c);
+    }
+    /* zvislé čelo za odrazom; z oboch strán, aby nebolo vidno dovnútra */
+    const E = R[n], face = (A, B, C) => { nn.crossVectors(a.subVectors(B, A), b.subVectors(C, A)).normalize(); for (const q of [A, B, C]) { m.p.push(q.x, q.y, q.z); m.n.push(f.ux, 0.2, f.uz); m.c.push(side.r, side.g, side.b); } };
+    if (hf(p1) > 0.01) for (const [i, j, k] of [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]) face(E[i], E[j], E[k]);
+  }
+  function parkGeo(b) {
+    const m = new Mdl(), F = parkFeats(b), ox = b.x + 0.5, oz = b.y + 0.5, at = (f, p, l) => { const x = f.x + f.ux * p * f.len + f.uz * l, z = f.z + f.uz * p * f.len - f.ux * l; return [x - ox, hW(x, z), z - oz]; };
+    for (const f of F) {
+      if (f.k === 'k') {
+        snowRamp(m, f, 0.12, PARK.lip, p => featTop(f, p), 0.13 + 0.02 * f.s, ox, oz, 1);
+        snowRamp(m, f, 0.58, 1, p => featTop(f, p), 0.16 + 0.02 * f.s, ox, oz, -1);
+        continue;
+      }
+      snowRamp(m, f, 0.1, 0.24, p => clamp((p - 0.12) / 0.12, 0, 1) * PARK.hRail * 0.85, 0.08, ox, oz, 0);
+      const box = f.k === 'b', n = 6, col = ['#f0702c', '#8a5cf0', '#12998a'][f.i % 3];
+      for (let i = 0; i < n; i++) {
+        const p = at(f, lerp(0.25, 0.8, i / n), 0), q = at(f, lerp(0.25, 0.8, (i + 1) / n), 0), y = PARK.hRail - 0.006;
+        if (box) {
+          const L = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), rx = -Math.atan2(q[1] - p[1], Math.hypot(q[0] - p[0], q[2] - p[2]));
+          const o = new T.Matrix4().compose(_p.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + y - 0.02, (p[2] + q[2]) / 2), _q.setFromEuler(new T.Euler(rx, f.h, 0, 'YXZ')), _s.set(0.1, 0.045, L + 0.004));
+          m.add(G.box, i % 2 ? '#f4f6f9' : col, o);
+        } else {
+          m.tube(col, 0.009, p[0], p[1] + y, p[2], q[0], q[1] + y, q[2]);
+          if (i % 2 === 0) m.tube('#39424f', 0.006, p[0], p[1] - 0.03, p[2], p[0], p[1] + y, p[2]);
+        }
+      }
+    }
+    /* vlajky pri vstupe a pri každom skoku */
+    const flag = (f, p, l, col) => { const q = at(f, p, l), s = Math.sign(l); m.tube('#e8edf4', 0.006, q[0], q[1] - 0.04, q[2], q[0], q[1] + 0.42, q[2]); m.box(col, 0.085, 0.26, 0.005, q[0] + f.uz * 0.045 * s, q[1] + 0.28, q[2] - f.ux * 0.045 * s, f.h); };
+    for (const s of [-1, 1]) flag(F[0], 0, s * 0.3, '#8a5cf0');
+    for (const f of F) if (f.k === 'k') for (const s of [-1, 1]) { const q = at(f, PARK.lip, s * 0.21); m.tube('#f0702c', 0.005, q[0], q[1] - 0.03, q[2], q[0], q[1] + 0.13 + PARK.hKick[f.s], q[2]); }
+    return m.geo();
+  }
+  function buildPark(b) {
+    if (R3.su) return;                                                          // v lete ostane len lúka
+    const o = new T.Mesh(parkGeo(b), S.buildings.some(q => q.type === 'svetlo' && b.ln.some(i => Math.hypot(q.x - i % W, q.y - Math.floor(i / W)) < 3)) ? matPark : matV);
+    o.position.set(b.x + 0.5, 0, b.y + 0.5); o.userData.own = true;
+    gStatic.add(o);
+  }
+
   /* Podpery lana: stanice a stĺpy. Vráti aj funkciu výšky lana v mieste d. */
   function liftPath(l) {
     const len = Math.hypot(l.x2 - l.x1, l.y2 - l.y1), ux = (l.x2 - l.x1) / len, uz = (l.y2 - l.y1) / len;
@@ -1196,7 +1265,7 @@ if (MODE3D) (() => {
   function groomTour() {
     const seen = new Uint8Array(N), tour = [];
     for (let s0 = N - 1; s0 >= 0; s0--) {
-      if (!openT[s0] || seen[s0]) continue;
+      if (!openT[s0] || seen[s0] || parkT[s0]) continue;                         // skoky by ratrak zrovnal, tie upravujú ručne
       const stack = [s0];
       seen[s0] = 1; tour.push(s0);
       while (stack.length) {
@@ -1206,7 +1275,7 @@ if (MODE3D) (() => {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           const n = ny * W + nx;
-          if (openT[n] && !seen[n]) { nxt = n; break; }
+          if (openT[n] && !seen[n] && !parkT[n]) { nxt = n; break; }
         }
         if (nxt < 0) { stack.pop(); if (stack.length) tour.push(stack[stack.length - 1]); }
         else { seen[nxt] = 1; stack.push(nxt); tour.push(nxt); }
@@ -1560,6 +1629,7 @@ if (MODE3D) (() => {
     rocks.count = n; rocks.instanceMatrix.needsUpdate = true;
 
     /* budovy, dedina, lampy */
+    for (const o of gStatic.children) if (o.userData.own) o.geometry.dispose();
     while (gStatic.children.length) gStatic.remove(gStatic.children[0]);
     for (const o of gLifts.children) { if (o.userData.own) o.geometry.dispose(); if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } }
     while (gLifts.children.length) gLifts.remove(gLifts.children[0]);
@@ -1616,6 +1686,7 @@ if (MODE3D) (() => {
     }
     let gi = 0;
     for (const b of S.buildings) {
+      if (isPark(b)) { buildPark(b); continue; }
       const M = buildingModel(b.type), x = b.x + 0.5, z = b.y + 0.5;
       const ry = b.type === 'delo' ? hash2(b.x, b.y, 91) * 6.28 : b.type === 'zabrana' ? fallDir(x, z) : 0;
       const y = place(M, x, z, ry, FLAT[b.type] ? hW(x, z) : null);
@@ -1764,7 +1835,7 @@ if (MODE3D) (() => {
   window.runInput = function () {
     const K = (a, b) => (keys[a] || keys[b] ? 1 : 0), side = [...hold.values()], l = side.includes(-1), r = side.includes(1), both = l && r;
     const steer = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + (both ? 0 : r ? 1 : l ? -1 : 0);
-    return { steer, tuck: !!K('KeyW', 'ArrowUp') || (touchRun && !l && !r), brake: !!K('KeyS', 'ArrowDown') || both };
+    return { steer, auto: touchRun && !K('KeyW', 'ArrowUp'), tuck: !!K('KeyW', 'ArrowUp') || (touchRun && !l && !r), brake: !!K('KeyS', 'ArrowDown') || both };
   };
   cv.addEventListener('pointerdown', ev => {
     if (myRun) {
@@ -1900,7 +1971,7 @@ if (MODE3D) (() => {
     }
     const ski = g.st === 'ski' || g.st === 'peak', far = ski ? 1.6 : 1.1;
     const sl = Math.atan2(hW(g._wx + sh * far, g._wz + ch * far) - hW(g._wx, g._wz), far);
-    return { x: g._wx - sh * 0.03, y: g._wy + (g.k === 'bic' && ski ? 0.23 : 0.2) * kid, z: g._wz - ch * 0.03, h: h + (ski && !EYE.calm ? (g._turn || 0) * 0.3 : 0), p: clamp(sl * 0.85 - 0.1, -0.9, 0.5), r: ski && !EYE.calm ? -(g._roll || 0) * 0.38 : 0 };
+    return { x: g._wx - sh * 0.03, y: g._wy + (g.k === 'bic' && ski ? 0.23 : 0.2) * kid, z: g._wz - ch * 0.03, h: h + (ski && !EYE.calm ? (g._turn || 0) * 0.3 + (S.speed <= 1 ? g._spin || 0 : 0) : 0), sp: !!g._spin && S.speed <= 1 && !EYE.calm, p: clamp(sl * 0.85 - 0.1, -0.9, 0.5), r: ski && !EYE.calm ? -(g._roll || 0) * 0.38 : 0 };
   }
   window.eyeOn = function (g) {
     if (!R3.eye) EYE.yaw0 = camNow.yaw;
@@ -1950,15 +2021,15 @@ if (MODE3D) (() => {
     EYE.lp = clamp(EYE.lp, -1.1, 1.1);
     if (!drag && !pinch && animT - EYE.at > 2.5) { const q = Math.exp(-dt * 2); EYE.ly = wrapA(EYE.ly) * q; EYE.lp *= q; }
     if (g.me) {                                                                   // vlastná jazda: pohľad ide presne za lyžami
-      const r = myRun, sn = rdSnow(r), h = r.d + wrapA(r.h - r.d) * 0.55, sh = Math.sin(h), ch = Math.cos(h), c = EYE.fresh ? 1 : Math.min(1, dt * 7);
+      const r = myRun, sn = rdSnow(r), h = r.d + wrapA(r.h - r.d) * 0.55 + r.sp, sh = Math.sin(h), ch = Math.cos(h), c = EYE.fresh ? 1 : Math.min(1, dt * 7);
       const tk = r.tuck ? 1 : 0, dn = r.fall > 0 ? smooth(Math.min((RD.fall - r.fall) / 0.22, r.fall / 0.5)) : 0;      // pri páde sa pohľad zvalí k zemi a zase vstane
       const sl = Math.atan2(hW(r.x + sh * 1.6, r.z + ch * 1.6) - hW(r.x, r.z), 1.6);
       EYE.tk = EYE.fresh ? 0 : (EYE.tk || 0) + (tk - (EYE.tk || 0)) * Math.min(1, dt * 6);
       R3.runD = (R3.runD || 0) + r.v * dt;
-      const jolt = EYE.calm || r.fall > 0 ? 0 : (sn === 1 ? 0.0065 : sn ? 0.0012 : 0.004) * Math.min(1.2, r.v) * (Math.sin(R3.runD * 21) + 0.6 * Math.sin(R3.runD * 34 + 1));
-      EYE.x = r.x - sh * 0.03; EYE.z = r.z - ch * 0.03; EYE.y = h; EYE.h = hW(EYE.x, EYE.z) + 0.2 - 0.04 * EYE.tk - 0.13 * dn + jolt;
+      const jolt = EYE.calm || r.fall > 0 || r.y > 0.01 ? 0 : (sn === 1 ? 0.0065 : sn ? 0.0012 : 0.004) * Math.min(1.2, r.v) * (Math.sin(R3.runD * 21) + 0.6 * Math.sin(R3.runD * 34 + 1));
+      EYE.x = r.x - sh * 0.03; EYE.z = r.z - ch * 0.03; EYE.y = h; EYE.h = hW(EYE.x, EYE.z) + r.y + 0.2 - 0.04 * EYE.tk - 0.13 * dn + jolt;
       EYE.p += (clamp(sl * 0.85 - 0.1, -0.9, 0.5) - EYE.p) * c;
-      EYE.r = (EYE.calm ? 0 : -r.w * 0.2 * Math.min(1, r.v)) + (EYE.calm ? 0 : 0.9 * dn);
+      EYE.r = (EYE.calm ? 0 : -r.w * 0.2 * Math.min(1, r.v)) - (r.rail ? r.bal * 0.3 : 0) + (EYE.calm ? 0 : 0.9 * dn);
       EYE.fov += (66 + (EYE.calm ? 0 : Math.min(16, r.v * 9)) - EYE.fov) * Math.min(1, dt * 3);
       EYE.ly = EYE.lp = 0; EYE.fresh = false;
     } else if (tr) {                                                                     // kabína: kamera je pevne spojená so strojom
@@ -1979,7 +2050,7 @@ if (MODE3D) (() => {
         if (EYE.was) { EYE.was = false; EYE.t = 0; EYE.fp.copy(camera.position); EYE.fq.copy(camera.quaternion); EYE.ff = camera.fov; }
         const snap = EYE.fresh || Math.hypot(q.x - EYE.x, q.z - EYE.z) > 2.5, a = snap ? 1 : Math.min(1, dt * 16), c = snap ? 1 : Math.min(1, dt * 5);
         EYE.x += (q.x - EYE.x) * a; EYE.h += (q.y - EYE.h) * a; EYE.z += (q.z - EYE.z) * a;
-        EYE.y = snap ? q.h : EYE.y + wrapA(q.h - EYE.y) * c; EYE.p += (q.p - EYE.p) * (snap ? 1 : Math.min(1, dt * 3)); EYE.r += (q.r - EYE.r) * c;
+        EYE.y = snap || q.sp ? q.h : EYE.y + wrapA(q.h - EYE.y) * c; EYE.p += (q.p - EYE.p) * (snap ? 1 : Math.min(1, dt * 3)); EYE.r += (q.r - EYE.r) * c;
         EYE.fresh = false;
       }
     }
@@ -2109,6 +2180,7 @@ if (MODE3D) (() => {
     snowU.uWarmK.value = duskNow * 0.85;
     matLit.opacity = R3.lightsOn && R3.masts.length ? duskNow * 0.62 : 0;
     if (litMesh) litMesh.visible = matLit.opacity > 0.01;
+    matPark.emissive.setRGB(1, 0.97, 0.9).multiplyScalar(matLit.opacity * 0.75);
     const lit = Math.max(duskNow, w === 'fog' || w === 'blizzard' || w === 'rain' ? 0.45 : 0);
     matWin.color.setRGB(lerp(0.29, 1, lit), lerp(0.4, 0.85, lit), lerp(0.53, 0.54, lit));
     matLamp.color.setRGB(lerp(0.6, 1, lit), lerp(0.6, 0.93, lit), lerp(0.55, 0.7, lit));
@@ -2281,6 +2353,9 @@ if (MODE3D) (() => {
     const t = (S.clock * 0.05 + q * 0.37) % 4, i = Math.floor(t), g = clamp((t - i) * 1.6 - 0.3, 0, 1), a = PO[i], c = PO[i + 1];
     return [cx + lerp(a[0], c[0], g) * scl, seatY(cx, cz) + lerp(a[2], c[2], g) + 0.012 - 0.05 * Math.sin(Math.PI * g), cz + lerp(a[1], c[1], g) * scl, Math.atan2(c[0] - a[0], c[1] - a[1])];
   }
+  const SIDEWAYS = [1, -1].map(s => new T.Matrix4().makeRotationY(s * 1.2));
+  /* prekážka, na ktorej hosť práve je; zoznam sa počíta len raz za prestavbu parku */
+  const parkFeat = k => { const b = k.pb; if (b._fk !== b.ln) { b._fk = b.ln; b._ft = parkFeats(b); } return b._ft[k.pi - 1] || null; };
   const RIDE = new T.Matrix4().makeRotationX(0.32).setPosition(0, 0.05, -0.05), _m2 = new T.Matrix4();
   /* ---------- Vlastná jazda: bránky, cieľ, lyže a stopy ---------- */
   const gRun = new T.Group();
@@ -2335,7 +2410,7 @@ if (MODE3D) (() => {
     const out = [];
     for (let i = 0; i < inst.trees.length; i += 3) out.push([inst.trees[i], inst.trees[i + 1], 0.05]);
     for (let i = 0; i < inst.rocks.length; i += 4) if (inst.rocks[i + 2] > 0.3) out.push([inst.rocks[i], inst.rocks[i + 1], inst.rocks[i + 2] * 0.35]);
-    for (const b of S.buildings) out.push([b.x + 0.5, b.y + 0.5, { delo: 0.12, svetlo: 0.05, zabrana: 0.3 }[b.type] || 0.4]);
+    for (const b of S.buildings) if (!isPark(b)) out.push([b.x + 0.5, b.y + 0.5, { delo: 0.12, svetlo: 0.05, zabrana: 0.3 }[b.type] || 0.4]);
     for (const l of S.lifts) {
       out.push([l.x1 + 0.5, l.y1 + 0.5, 0.3], [l.x2 + 0.5, l.y2 + 0.5, 0.3]);
       if (l._p3) l._p3.sup.slice(1, -1).forEach(s => out.push([l._p3.ax + l._p3.ux * s.d, l._p3.az + l._p3.uz * s.d, 0.045]));
@@ -2351,10 +2426,10 @@ if (MODE3D) (() => {
   };
   window.runReady = () => !!R3.eye && EYE.t >= 1;
   function drawRun() {
-    const r = myRun, y = hW(r.x, r.z), sh = Math.sin(r.h), ch = Math.cos(r.h);
-    if (EYE.t > 0.8 && !(r.fall > 0)) { ownSki.matrix.compose(_p.set(r.x, y, r.z), _q.setFromEuler(_e2.set(0.2, r.h, r.w * 0.3)), _s.set(1, 1, 1)); ownSki.visible = true; }
+    const r = myRun, y = hW(r.x, r.z) + r.y, sh = Math.sin(r.h), ch = Math.cos(r.h);
+    if (EYE.t > 0.8 && !(r.fall > 0)) { ownSki.matrix.compose(_p.set(r.x, y, r.z), _q.setFromEuler(_e2.set(r.air ? -0.1 : 0.2, r.h + r.sp, r.rail ? r.bal * 0.3 : r.w * 0.3)), _s.set(1, 1, 1)); ownSki.visible = true; }
     const q = R3.runTk, mv = q ? Math.hypot(r.x - q.x, r.z - q.z) : 0;
-    if (!q || mv > 1) R3.runTk = { x: r.x, z: r.z, ox: ch * 0.026, oz: -sh * 0.026 };
+    if (!q || mv > 1 || r.y > 0.012) R3.runTk = { x: r.x, z: r.z, ox: ch * 0.026, oz: -sh * 0.026 };
     else if (mv > 0.03) {
       const ox = ch * 0.026, oz = -sh * 0.026, w = 0.017 + 0.03 * r.skid;
       strip(trails, q.x + q.ox, q.z + q.oz, r.x + ox, r.z + oz, w); strip(trails, q.x - q.ox, q.z - q.oz, r.x - ox, r.z - oz, w);
@@ -2374,14 +2449,14 @@ if (MODE3D) (() => {
   }
 
   function updateSkiers() {
-    let n = 0, nh = 0, nb = 0, nw = 0;
-    ownSki.visible = false;
+    let n = 0, nh = 0, nb = 0, nw = 0, ns = 0;
+    ownSki.visible = ownBoard.visible = false;
     if (myRun) drawRun();
     for (const k of skiers) {
       k._on = false;
       if (k.st === 'eat' || k.st === 'hut' || k.st === 'gone' || n >= 1398) continue;
       const bic = k.k === 'bic', foot = k.k && !bic, ski = k.st === 'ski' || k.st === 'peak';
-      let x = k.x, z = k.y, y, yaw = k._yaw || 0, tilt = 0, roll = 0, turn = 0;
+      let x = k.x, z = k.y, y, yaw = k._yaw || 0, tilt = 0, roll = 0, turn = 0, spin = 0, fly = 0;
       if (k.st === 'ride' && k.lift && k.lift._p3) {
         const L = k.lift, P = L._p3;
         if (L.type === 'kabinka') { k._wx = P.ax + P.ux * k.p * P.len; k._wz = P.az + P.uz * k.p * P.len; k._wy = P.yAt(k.p * P.len) - 0.4; continue; }
@@ -2411,17 +2486,24 @@ if (MODE3D) (() => {
           tilt = Math.atan2(hW(x - Math.sin(yaw) * 0.08, z - Math.cos(yaw) * 0.08) - hW(x + Math.sin(yaw) * 0.08, z + Math.cos(yaw) * 0.08), 0.16);
         } else if (ski && !foot) {                                                    // oblúčiky: náklon, vytočenie a vybočenie do strany
           const ph = (k._d || 0) * 8 + k.ph * 40, sw = Math.sin(ph);
-          tilt = 0.2; roll = sw * 0.34; turn = Math.cos(ph) * 0.42;
-          x += Math.cos(yaw) * sw * 0.045; z -= Math.sin(yaw) * sw * 0.045;
-          y = hW(x, z);
+          const jp = k.pb && k.pi > 0 && k.nxt >= 0 ? parkFeat(k) : null;
+          if (jp) {                                                                 // v parku ide rovno, letí a točí sa
+            const q = featRide(jp, k.p);
+            fly = q.y; tilt = 0.12;
+            if (q.u >= 0) { const n2 = (k.nm + k.pr * 3 + jp.i) % 5, tr = jp.s ? [1, 2, 2, 0, 1][n2] : n2 % 2; spin = tr * Math.PI * smooth(q.u) * (n2 & 1 ? 1 : -1); tilt = 0.3; }
+            if (tilt === 0.12) roll = 0;
+          } else { roll = sw * 0.34; tilt = 0.2; turn = Math.cos(ph) * 0.42; }
+          if (!jp) x += Math.cos(yaw) * sw * 0.045; if (!jp) z -= Math.sin(yaw) * sw * 0.045;
+          y = hW(x, z) + fly;
         } else if (k.st === 'walk' || foot) {                                            // kolísavá chôdza v lyžiarkach
           const ph = (k._d || 0) * 38;
           y += Math.abs(Math.sin(ph)) * 0.006; roll = Math.sin(ph) * 0.07;
         }
       }
-      k._lx = k.x; k._ly = k.y; k._yaw = yaw; k._roll = roll; k._turn = turn;
+      k._lx = k.x; k._ly = k.y; k._yaw = yaw; k._roll = roll; k._turn = turn; k._spin = spin; k._fly = fly;
       k._on = true; k._wx = x; k._wy = y; k._wz = z;
-      if (k.st === 'ski' && !k.k) {
+      if (k.st === 'ski' && !k.k && fly > 0.01) k._tk = null;                          // vo vzduchu nenecháva stopu
+      else if (k.st === 'ski' && !k.k) {
         const q = k._tk;
         if (q && q.f === R3.frame - 1) {
           const mv = Math.hypot(k.x - q.x, k.y - q.z);
@@ -2446,9 +2528,9 @@ if (MODE3D) (() => {
         } else k._tk = { x: k.x, z: k.y, d: k._d || 0, px: null, f: R3.frame };
       }
       const nm = k.nm || 0, sc = guestAge(k) < 14 ? 0.72 + 0.1 * ((k.ph * 7) % 1) : 0.94 + 0.16 * ((k.ph * 7) % 1), fat = 0.94 + 0.2 * ((k.ph * 13) % 1);      // deti sú menšie
-      _m.compose(_p.set(x, y, z), _q.setFromEuler(_e2.set(tilt, yaw + turn, roll)), _s.set(sc * fat, sc, sc * fat));
+      _m.compose(_p.set(x, y, z), _q.setFromEuler(_e2.set(tilt, yaw + turn + spin, roll)), _s.set(sc * fat, sc, sc * fat));
       const own = k === R3.eye && EYE.t > 0.8;                                    // vlastné telo a hlava by zakryli výhľad
-      if (own && !bic) { if (!k.k) { ownSki.matrix.copy(_m); ownSki.visible = true; } _m.scale(_s.set(0, 0, 0)); }
+      if (own && !bic) { if (!k.k) { const o = k.bd ? ownBoard : ownSki; o.matrix.copy(_m); o.visible = true; } _m.scale(_s.set(0, 0, 0)); }
       if (R3.eye && k !== R3.eye && EYE.t > 0.8 && !EYE.was && Math.hypot(x - EYE.x, z - EYE.z) < (k.st === 'ride' && k.lift && k.lift.type === 'sedacka' ? 0.1 : 0.24)) _m.scale(_s.set(0, 0, 0));      // kto stojí tesne pred očami, zakryl by celý výhľad
       if (k.k) {
         if (bic) {
@@ -2460,13 +2542,17 @@ if (MODE3D) (() => {
           if (on) _m.multiply(RIDE);
           suRider.setMatrixAt(nw++, _m);
         } else suHike.setMatrixAt(nh++, _m);
+      } else if (k.bd) {                                                          // na doske stojí bokom, doska mieri v smere jazdy
+        skBoard.setMatrixAt(ns, _m); skBoard.setColorAt(ns++, _c.set(BOARDS[nm % BOARDS.length]));
+        if (ski) _m.multiply(SIDEWAYS[nm & 1]);
+        skGear.setMatrixAt(n, _m2.makeScale(0, 0, 0));
       } else skGear.setMatrixAt(n, _m);
       skBody.setMatrixAt(n, _m); skHelm.setMatrixAt(n, _m); skPant.setMatrixAt(n, _m);
       skHelm.setColorAt(n, _c.set(HELMETS[(nm * 5 + 3) % HELMETS.length])); skPant.setColorAt(n, _c.set(PANTS[(nm * 3 + 1) % PANTS.length]));
       skBody.setColorAt(n, _c.set(JACKETS[k.ci]));
       n++;
     }
-    for (const [m, q] of [[suHike, nh], [suRider, nw], [suBike, nb]]) { m.count = q; m.instanceMatrix.needsUpdate = true; if (q && m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const [m, q] of [[suHike, nh], [suRider, nw], [suBike, nb], [skBoard, ns]]) { m.count = q; m.instanceMatrix.needsUpdate = true; if (q && m.instanceColor) m.instanceColor.needsUpdate = true; }
     for (const m of [skBody, skGear, skHelm, skPant]) { m.count = m === skGear && S.su ? 0 : n; m.instanceMatrix.needsUpdate = true; if (n && m.instanceColor) m.instanceColor.needsUpdate = true; }
     /* značka nad vybraným hosťom */
     const g = sel && sel.k === 'g' ? sel.o : null;
@@ -2723,7 +2809,7 @@ if (MODE3D) (() => {
     updateLight();
     if (R3.needCast) {
       R3.needCast = false;
-      for (const g of [gStatic, gLifts, gGroom]) g.traverse(o => { if (o.isMesh && o.material === matV) { o.castShadow = true; o.receiveShadow = true; } });
+      for (const g of [gStatic, gLifts, gGroom]) g.traverse(o => { if (o.isMesh && (o.material === matV || o.material === matPark)) { o.castShadow = true; o.receiveShadow = true; } });
     }
     updateShadow();
     skyDome.position.copy(camera.position);
